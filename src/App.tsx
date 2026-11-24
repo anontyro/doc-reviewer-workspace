@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import type { OpenedDocument, ProjectView } from "./api";
 import Home from "./project/Home";
@@ -15,12 +16,21 @@ export default function App() {
 
   // The window title and keyboard focus follow the view, so a screen reader announces the change.
   useEffect(() => {
-    document.title =
+    const title =
       view.kind === "project"
-        ? `${view.project.name} · LLM Review Workspace`
+        ? view.project.name
         : view.kind === "quick"
-          ? "Quick open · LLM Review Workspace"
+          ? "Quick open"
           : "LLM Review Workspace";
+    document.title = title;
+    // The native title bar does not follow document.title. Outside Tauri (browser tests) there is no window.
+    try {
+      getCurrentWindow()
+        .setTitle(title)
+        .catch(() => {});
+    } catch {
+      /* not running inside Tauri */
+    }
     main.current?.querySelector<HTMLElement>("h2")?.focus();
   }, [view]);
 

@@ -98,7 +98,11 @@ fn web_side_gets_no_dialog_fs_or_shell_permission() {
     )
     .unwrap();
     let json: serde_json::Value = serde_json::from_str(&caps).unwrap();
-    assert_eq!(json["permissions"], serde_json::json!(["core:default"]));
+    // Setting the window title is the only extra permission: the native title bar shows the project name.
+    assert_eq!(
+        json["permissions"],
+        serde_json::json!(["core:default", "core:window:allow-set-title"])
+    );
 }
 
 #[test]

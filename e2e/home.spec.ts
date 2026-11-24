@@ -36,7 +36,7 @@ test("opening a project shows it and sets the window title", async ({ page }) =>
   await page.goto("/");
   await page.getByRole("button", { name: "Open Beta" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Beta" })).toBeFocused();
-  await expect(page).toHaveTitle("Beta · LLM Review Workspace");
+  await expect(page).toHaveTitle("Beta");
   await page.getByRole("button", { name: "Back to projects" }).click();
   await expect(page.locator(".project-card")).toHaveCount(2);
 });

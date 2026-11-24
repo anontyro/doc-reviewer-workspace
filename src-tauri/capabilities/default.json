@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Minimal permissions for the main window. No shell, http or fs access.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-set-title"]
 }

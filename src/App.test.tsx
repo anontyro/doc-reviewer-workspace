@@ -57,7 +57,7 @@ describe("App", () => {
     await click("Open folder");
     expect(host.querySelector("h2")!.textContent).toBe("Alpha");
     expect(host.textContent).toContain("plan.md");
-    expect(document.title).toBe("Alpha · LLM Review Workspace");
+    expect(document.title).toBe("Alpha");
     expect(document.activeElement).toBe(host.querySelector("h2"));
 
     await click("Back to projects");
@@ -68,7 +68,7 @@ describe("App", () => {
     await mount();
     await click("Quick open");
     expect(host.textContent).toContain("Not in a project");
-    expect(document.title).toBe("Quick open · LLM Review Workspace");
+    expect(document.title).toBe("Quick open");
     await click("Back to projects");
     expect(host.querySelector("h2")!.textContent).toBe("Projects");
   });
