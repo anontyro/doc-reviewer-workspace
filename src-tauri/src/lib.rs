@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod document;
 pub mod domain;
+pub mod export;
 pub mod feedback;
 pub mod markdown;
 pub mod project;
@@ -49,7 +50,9 @@ pub fn run() {
             commands::list_annotations,
             commands::update_annotation,
             commands::delete_annotation,
-            commands::generate_feedback
+            commands::generate_feedback,
+            commands::preview_export,
+            commands::record_export
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

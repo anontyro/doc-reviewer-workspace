@@ -280,6 +280,12 @@ impl Projects {
         library::write(&self.library, &mut lib)
     }
 
+    /// The project in `root` as the UI sees it: name and documents in project order.
+    pub fn view_of(&self, root: &Path) -> Result<ProjectView, CommandError> {
+        let _g = self.locked()?;
+        Ok(view(root, &read_project(root)?))
+    }
+
     /// Is `relative_path` one of the project's added documents?
     pub fn has_document(&self, root: &Path, relative_path: &str) -> Result<bool, CommandError> {
         let _g = self.locked()?;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { AnnotationView, OpenedDocument } from "../api";
 import ExportPanel from "../review/ExportPanel";
@@ -8,6 +8,48 @@ import { findRange, paintHighlights } from "../review/highlight";
 import { useAnnotations } from "../review/useAnnotations";
 import { useSelection } from "../review/useSelection";
 import "../review/review.css";
+
+/** Paints the comments that Rust still resolves to one place. Anything else gets no highlight. */
+function useHighlights(
+  article: RefObject<HTMLElement | null>,
+  views: AnnotationView[],
+  doc: OpenedDocument,
+) {
+  useEffect(() => {
+    const root = article.current;
+    const ranges = root
+      ? views.flatMap((v) =>
+          v.current.confidence === "resolved" ? (findRange(root, v.annotation.anchor) ?? []) : [],
+        )
+      : [];
+    paintHighlights(ranges);
+    return () => paintHighlights([]);
+  }, [article, views, doc]);
+}
+
+// Links in a document must never navigate the app window (no network, no losing the UI).
+const blockLinks = (e: React.MouseEvent) => {
+  if ((e.target as Element).closest("a")) e.preventDefault();
+};
+
+/**
+ * An older version of a document, for reading only: its rendered text with its round's comments highlighted. There is
+ * no selection, no comment menu and no export, so nothing can be written from here (F4 spec D9).
+ */
+export function VersionReader({ doc, views }: { doc: OpenedDocument; views: AnnotationView[] }) {
+  const article = useRef<HTMLElement>(null);
+  useHighlights(article, views, doc);
+  return (
+    <article
+      ref={article}
+      className="reader"
+      aria-label={`Version of ${doc.name}`}
+      tabIndex={-1}
+      onClick={blockLinks}
+      dangerouslySetInnerHTML={{ __html: doc.html }}
+    />
+  );
+}
 
 /**
  * Shows a rendered Markdown document with its comments. The file is read-only here: no editing, no source toggle
@@ -29,17 +71,7 @@ export default function Reader({
   const { selected, restore } = useSelection(article, locked, doc);
   const { views, error: commentError, add, edit, remove } = useAnnotations(doc);
 
-  useEffect(() => {
-    const root = article.current;
-    // Rust decides what still points somewhere. Only a quote it resolves is painted.
-    const ranges = root
-      ? views.flatMap((v) =>
-          v.current.confidence === "resolved" ? (findRange(root, v.annotation.anchor) ?? []) : [],
-        )
-      : [];
-    paintHighlights(ranges);
-    return () => paintHighlights([]);
-  }, [views, doc]);
+  useHighlights(article, views, doc);
 
   const jump = (v: AnnotationView) => {
     const root = article.current;
@@ -70,10 +102,7 @@ export default function Reader({
           ref={article}
           className="reader"
           tabIndex={-1}
-          // Links in a document must never navigate the app window (no network, no losing the UI).
-          onClick={(e) => {
-            if ((e.target as Element).closest("a")) e.preventDefault();
-          }}
+          onClick={blockLinks}
           dangerouslySetInnerHTML={{ __html: doc.html }}
         />
         {!sidebar && comments}

@@ -4,8 +4,11 @@ use crate::document::{
 };
 use crate::domain::entities::Annotation;
 use crate::domain::entities::DocumentVersion;
-use crate::domain::entities::{DocumentId, ProjectId, ReviewRound, RoundId, VersionId};
+use crate::domain::entities::{
+    DocumentId, ExportId, ExportSnapshot, ProjectId, ReviewRound, RoundId, VersionId,
+};
 use crate::domain::project::DraftFile;
+use crate::export::{self, Exclusion, ExportPreview, ExportScope};
 use crate::feedback::{build_feedback, FeedbackInput};
 use crate::markdown::{resolve_anchor, ResolvedAnchor};
 use crate::project::backup::Backups;
@@ -398,4 +401,84 @@ pub fn read_version(
             annotations,
         })
     })?
+}
+
+/// Runs `f` for an export of the current project. The open document is named for scope `document` only, and a Quick
+/// Open file has no project export (F4 spec D10).
+fn with_export<T>(
+    state: &AppState,
+    projects: &Projects,
+    scope: ExportScope,
+    document_ids: &[DocumentId],
+    excluded: &[Exclusion],
+    f: impl FnOnce(&export::ProjectRef, &export::Request) -> Result<T, CommandError>,
+) -> Result<T, CommandError> {
+    let active = state.with_active(|_, scope| match scope {
+        Scope::Project { relative_path, .. } => Some(relative_path.clone()),
+        Scope::QuickOpen => None,
+    });
+    let quick_open = matches!(active, Ok(None));
+    if quick_open {
+        return Err(CommandError::new(
+            ErrorKind::Invalid,
+            "a Quick Open file has no project to export from",
+        ));
+    }
+    let project = state.project()?;
+    let view = projects.view_of(&project.root)?;
+    f(
+        &export::ProjectRef {
+            root: &project.root,
+            id: &project.id,
+            name: &view.name,
+            documents: &view.documents,
+        },
+        &export::Request {
+            scope,
+            document_ids,
+            active: active.ok().flatten().as_deref(),
+            excluded,
+        },
+    )
+}
+
+/// The prompt, its documents, warnings and size for an export, without copying anything (F4 spec D13).
+#[tauri::command]
+pub fn preview_export(
+    state: State<'_, AppState>,
+    projects: State<'_, Projects>,
+    store: State<'_, Store>,
+    scope: ExportScope,
+    document_ids: Vec<DocumentId>,
+    excluded: Vec<Exclusion>,
+) -> Result<ExportPreview, CommandError> {
+    with_export(
+        &state,
+        &projects,
+        scope,
+        &document_ids,
+        &excluded,
+        |p, r| Ok(export::preview(p, &store, r, &now_rfc3339())?.preview),
+    )
+}
+
+/// Records the export the user just copied or saved (F4 spec D14). `export_id` is the one the preview showed.
+#[tauri::command]
+pub fn record_export(
+    state: State<'_, AppState>,
+    projects: State<'_, Projects>,
+    store: State<'_, Store>,
+    scope: ExportScope,
+    document_ids: Vec<DocumentId>,
+    excluded: Vec<Exclusion>,
+    export_id: ExportId,
+) -> Result<ExportSnapshot, CommandError> {
+    with_export(
+        &state,
+        &projects,
+        scope,
+        &document_ids,
+        &excluded,
+        |p, r| export::record(p, &store, r, &export_id, &now_rfc3339()),
+    )
 }

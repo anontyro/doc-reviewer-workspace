@@ -13,10 +13,12 @@ import {
   type DocStatus,
   type OpenedDocument,
   type ProjectView,
+  type VersionView,
 } from "../api";
 import type { DraftFile } from "../domain/generated/domain.schema";
 import SourceEditor from "../editor/SourceEditor";
-import Reader from "../reader/Reader";
+import Reader, { VersionReader } from "../reader/Reader";
+import History, { VersionBanner } from "./History";
 import Explorer, { visible } from "./Explorer";
 import Tabs from "./Tabs";
 import Conflict from "./Conflict";
@@ -51,6 +53,10 @@ export default function Workspace({ project, quickDoc, onHome }: Props) {
   const [left, setLeft] = useState(true);
   const [right, setRight] = useState(true);
   const [sidebar, setSidebar] = useState<HTMLElement | null>(null);
+  const [panel, setPanel] = useState<"review" | "history">("review");
+  // An older version on show, read-only. `n` ties it to the activation it was opened from, so choosing another
+  // document or tab hides it without a reset (F4 spec D9).
+  const [viewing, setViewing] = useState<{ n: number; view: VersionView } | null>(null);
   // Asks before unsaved text is thrown away: closing a tab, or leaving the project.
   const [discarding, setDiscarding] = useState<{
     what: string;
@@ -316,6 +322,7 @@ export default function Workspace({ project, quickDoc, onHome }: Props) {
     );
   };
 
+  const old = viewing && current && viewing.n === current.n ? viewing.view : null;
   const names = new Map(documents.map((d) => [d.relative_path, d.name]));
   const isProject = project !== undefined;
 
@@ -433,7 +440,8 @@ export default function Workspace({ project, quickDoc, onHome }: Props) {
               onClose={close}
             />
           )}
-          {current && (
+          {old && <VersionBanner view={old} onBack={() => setViewing(null)} />}
+          {current && !old && (
             <div role="group" aria-label="View" className="view-toggle">
               <button
                 type="button"
@@ -460,25 +468,31 @@ export default function Workspace({ project, quickDoc, onHome }: Props) {
               )}
             </div>
           )}
-          {current && mode === "rendered" && edit && (
+          {current && !old && mode === "rendered" && edit && (
             <p role="status" className="banner">
               You have unsaved edits. This view shows the last saved text. {SAVE_FIRST}.
             </p>
           )}
+          {old && <VersionReader doc={old.doc} views={old.annotations} />}
+          {/* Hidden, not removed, while an older version shows, so the editor and the reader keep their state. */}
           {current && mode === "source" ? (
-            <SourceEditor
-              key={current.n}
-              initial={edit?.text ?? current.doc.source}
-              onChange={typed}
-              onSave={(text) => void save(text)}
-            />
+            <div hidden={!!old}>
+              <SourceEditor
+                key={current.n}
+                initial={edit?.text ?? current.doc.source}
+                onChange={typed}
+                onSave={(text) => void save(text)}
+              />
+            </div>
           ) : current ? (
-            <Reader
-              key={current.n}
-              doc={current.doc}
-              sidebar={sidebar}
-              commentsLocked={edit ? SAVE_FIRST : undefined}
-            />
+            <div hidden={!!old}>
+              <Reader
+                key={current.n}
+                doc={current.doc}
+                sidebar={sidebar}
+                commentsLocked={edit ? SAVE_FIRST : undefined}
+              />
+            </div>
           ) : (
             <p className="empty">
               {visible(documents).length === 0
@@ -488,12 +502,32 @@ export default function Workspace({ project, quickDoc, onHome }: Props) {
           )}
         </div>
         {/* Always mounted, so collapsing keeps the reader and its scroll position. */}
-        <aside
-          id="workspace-right"
-          hidden={!right}
-          aria-label="Comments and export"
-          ref={setSidebar}
-        />
+        <aside id="workspace-right" hidden={!right} aria-label="Comments and export">
+          <div role="group" aria-label="Sidebar" className="view-toggle">
+            <button
+              type="button"
+              aria-pressed={panel === "review"}
+              onClick={() => setPanel("review")}
+            >
+              Review
+            </button>
+            <button
+              type="button"
+              aria-pressed={panel === "history"}
+              onClick={() => setPanel("history")}
+            >
+              History
+            </button>
+          </div>
+          <div ref={setSidebar} hidden={panel !== "review"} />
+          {panel === "history" && (
+            <History
+              doc={isProject ? (current?.doc ?? null) : null}
+              viewed={old}
+              onView={(view) => current && setViewing({ n: current.n, view })}
+            />
+          )}
+        </aside>
       </div>
     </div>
   );

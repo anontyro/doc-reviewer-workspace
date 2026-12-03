@@ -4,6 +4,7 @@ use llm_review_workspace_lib::domain::anchor::{Anchor, AnchorConfidence};
 use llm_review_workspace_lib::domain::entities::{
     Annotation, AnnotationAction, AnnotationId, AnnotationStatus, RoundId,
 };
+use llm_review_workspace_lib::export::{build_export, export_id_of, Section};
 use llm_review_workspace_lib::feedback::{build_feedback, FeedbackInput};
 use llm_review_workspace_lib::store::annotations::view;
 use llm_review_workspace_lib::store::AnnotationView;
@@ -76,8 +77,16 @@ fn build(case: &Value, views: &[AnnotationView]) -> String {
     })
 }
 
-fn cases() -> Vec<Value> {
+fn all_cases() -> Vec<Value> {
     serde_json::from_slice(&fs::read(dir().join("inputs.json")).unwrap()).unwrap()
+}
+
+/// The single-document cases. Export cases have a `documents` list and are checked separately.
+fn cases() -> Vec<Value> {
+    all_cases()
+        .into_iter()
+        .filter(|c| c.get("documents").is_none())
+        .collect()
 }
 
 #[test]
@@ -176,4 +185,55 @@ fn no_open_comments_still_gives_the_instructions() {
     let out = build(&case, &views(&case));
     assert!(out.contains("## Instructions") && out.contains("There are no comments."));
     assert!(!out.contains("###"));
+}
+
+/// The export of a case with `documents`, as the app builds it.
+fn export_of(case: &Value) -> String {
+    let docs: Vec<Value> = case["documents"].as_array().unwrap().clone();
+    let all: Vec<Vec<AnnotationView>> = docs.iter().map(views).collect();
+    let sections: Vec<Section> = docs
+        .iter()
+        .zip(&all)
+        .map(|(d, v)| Section {
+            name: d["name"].as_str().unwrap(),
+            version_number: d["version_number"].as_u64().unwrap() as u32,
+            source_hash: d["source_hash"].as_str().unwrap(),
+            source: d["source"].as_str().unwrap(),
+            annotations: v,
+        })
+        .collect();
+    let project = case["project"].as_str().unwrap();
+    let id = export_id_of(project, &sections).unwrap();
+    build_export(project, Some(&id), &sections)
+}
+
+#[test]
+fn a_two_document_export_matches_its_expected_file_byte_for_byte() {
+    let case = all_cases()
+        .into_iter()
+        .find(|c| c["id"] == "multi-document")
+        .unwrap();
+    let expected = fs::read_to_string(dir().join("multi-document.expected.md")).unwrap();
+    assert_eq!(export_of(&case), expected);
+}
+
+#[test]
+fn removing_the_export_line_gives_the_text_the_id_comes_from() {
+    let case = all_cases()
+        .into_iter()
+        .find(|c| c["id"] == "multi-document")
+        .unwrap();
+    let out = export_of(&case);
+    let id = out
+        .lines()
+        .find_map(|l| l.strip_prefix("Export: "))
+        .unwrap()
+        .to_string();
+    assert!(id.starts_with("exp_") && id.len() == 16, "{id}");
+    // Same state, same id. A different comment text, a different id.
+    assert_eq!(out, export_of(&case));
+    let mut other = case.clone();
+    other["documents"][0]["annotations"][0]["text"] = "changed".into();
+    assert_ne!(export_of(&other), out);
+    assert!(!export_of(&other).contains(&id));
 }

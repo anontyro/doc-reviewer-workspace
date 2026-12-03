@@ -42,35 +42,44 @@ fn source_lines(source: &str, start: u64, end: u64) -> String {
     }
 }
 
-pub fn build_feedback(input: &FeedbackInput) -> String {
-    let mut open: Vec<&AnnotationView> = input
-        .annotations
+/// The open comments, by where the quote is now. Ones with no unique place go last. Then by id.
+pub fn open_sorted(annotations: &[AnnotationView]) -> Vec<&AnnotationView> {
+    let mut open: Vec<&AnnotationView> = annotations
         .iter()
         .filter(|v| v.annotation.status == AnnotationStatus::Open)
         .collect();
-    // By where the quote is now. Ones with no unique place go last. Then by id.
     open.sort_by_key(|v| {
         let start = v.current.source_range.map_or(u64::MAX, |r| r.start);
         (start, String::from(v.annotation.id.clone()))
     });
+    open
+}
 
-    let mut out = String::new();
-    out.push_str("# Review Instructions\n\n");
-    out.push_str(&format!("Document: {}\n", input.name));
-    out.push_str(&format!(
-        "Source: version {}, sha256 {}\n\n",
-        input.version_id, input.source_hash
-    ));
-    out.push_str("## Instructions\n\n");
-    out.push_str("Apply only the requested revisions to this document.\n");
-    out.push_str("Preserve every section and passage that is not mentioned.\n");
-    out.push_str("If a target is ambiguous or the instructions conflict, report the problem instead of guessing.\n\n");
-    out.push_str("## Comments\n\n");
-    if open.is_empty() {
-        out.push_str("There are no comments.\n");
-        return out;
+/// The problems a comment has, as the sentences after `WARNING: ` in the prompt. The export preview lists the same
+/// sentences, so a warning in the prompt is never missing from it (F4 spec D13).
+pub fn warning_lines(v: &AnnotationView) -> Vec<String> {
+    let mut out = vec![];
+    match (v.current.confidence, v.current.source_range) {
+        (AnchorConfidence::Resolved, Some(_)) => {}
+        (AnchorConfidence::Ambiguous, _) => out.push(format!(
+            "this quote matches {} places in the document, so its position is unknown. Do not guess. Report it.",
+            v.current.candidates
+        )),
+        _ => out.push(
+            "this quote was not found in the current document. Do not guess. Report it.".into(),
+        ),
     }
-    for (n, v) in open.iter().enumerate() {
+    if v.stale {
+        out.push("this comment was made on an earlier version of the file.".into());
+    }
+    out
+}
+
+/// One `### rev_NNNN — COMMENT` section per open comment, separated by a blank line. Empty if there are none.
+/// Shared by the single-document prompt and the export (F4 spec D11).
+pub fn comment_sections(source: &str, annotations: &[AnnotationView]) -> String {
+    let mut out = String::new();
+    for (n, v) in open_sorted(annotations).iter().enumerate() {
         if n > 0 {
             out.push('\n');
         }
@@ -79,21 +88,16 @@ pub fn build_feedback(input: &FeedbackInput) -> String {
         if !a.anchor.heading_path.is_empty() {
             out.push_str(&format!("Section: {}\n", a.anchor.heading_path.join(" > ")));
         }
-        match (v.current.confidence, v.current.source_range) {
-            (AnchorConfidence::Resolved, Some(r)) => out.push_str(&format!(
+        if let (AnchorConfidence::Resolved, Some(r)) =
+            (v.current.confidence, v.current.source_range)
+        {
+            out.push_str(&format!(
                 "Source lines: {}\n",
-                source_lines(input.source, r.start, r.end)
-            )),
-            (AnchorConfidence::Ambiguous, _) => out.push_str(&format!(
-                "WARNING: this quote matches {} places in the document, so its position is unknown. Do not guess. Report it.\n",
-                v.current.candidates
-            )),
-            _ => out.push_str(
-                "WARNING: this quote was not found in the current document. Do not guess. Report it.\n",
-            ),
+                source_lines(source, r.start, r.end)
+            ));
         }
-        if v.stale {
-            out.push_str("WARNING: this comment was made on an earlier version of the file.\n");
+        for w in warning_lines(v) {
+            out.push_str(&format!("WARNING: {w}\n"));
         }
         if !a.anchor.prefix.is_empty() {
             out.push_str("Context before:\n");
@@ -108,6 +112,27 @@ pub fn build_feedback(input: &FeedbackInput) -> String {
         out.push_str("User instruction (verbatim):\n");
         out.push_str(&fenced(&a.text));
     }
+    out
+}
+
+pub fn build_feedback(input: &FeedbackInput) -> String {
+    let mut out = String::new();
+    out.push_str("# Review Instructions\n\n");
+    out.push_str(&format!("Document: {}\n", input.name));
+    out.push_str(&format!(
+        "Source: version {}, sha256 {}\n\n",
+        input.version_id, input.source_hash
+    ));
+    out.push_str("## Instructions\n\n");
+    out.push_str("Apply only the requested revisions to this document.\n");
+    out.push_str("Preserve every section and passage that is not mentioned.\n");
+    out.push_str("If a target is ambiguous or the instructions conflict, report the problem instead of guessing.\n\n");
+    out.push_str("## Comments\n\n");
+    let sections = comment_sections(input.source, input.annotations);
+    if sections.is_empty() {
+        out.push_str("There are no comments.\n");
+    }
+    out.push_str(&sections);
     out
 }
 

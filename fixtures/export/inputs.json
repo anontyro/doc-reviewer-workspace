@@ -176,5 +176,84 @@
         "source_hash": "1111111111111111111111111111111111111111111111111111111111111111"
       }
     ]
+  },
+  {
+    "id": "multi-document",
+    "project": "Launch plan",
+    "documents": [
+      {
+        "name": "plan.md",
+        "version_number": 2,
+        "source_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+        "source": "# Plan\n\n## Goals\n\nShip the prototype by Friday.\n\nKeep it small.\n",
+        "annotations": [
+          {
+            "id": "rev_0001",
+            "status": "open",
+            "text": "Make this less aggressive; say \"next week\".",
+            "exact": "Ship the prototype by Friday.",
+            "prefix": "",
+            "suffix": "",
+            "heading_path": [
+              "Plan",
+              "Goals"
+            ],
+            "source_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "id": "rev_0002",
+            "status": "resolved",
+            "text": "done already",
+            "exact": "Keep it small.",
+            "prefix": "",
+            "suffix": "",
+            "heading_path": [
+              "Plan",
+              "Goals"
+            ],
+            "source_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ]
+      },
+      {
+        "name": "notes.md",
+        "version_number": 1,
+        "source_hash": "2222222222222222222222222222222222222222222222222222222222222222",
+        "source": "# Notes\n\nRepeat me. Repeat me.\n\nOnly once here.\n",
+        "annotations": [
+          {
+            "id": "rev_0001",
+            "status": "open",
+            "text": "which one?",
+            "exact": "Repeat me.",
+            "prefix": "",
+            "suffix": "",
+            "heading_path": [
+              "Notes"
+            ],
+            "source_hash": "2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "id": "rev_0002",
+            "status": "open",
+            "text": "check this",
+            "exact": "Only once here.",
+            "prefix": "",
+            "suffix": "",
+            "heading_path": [
+              "Notes"
+            ],
+            "source_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ]
+      },
+      {
+        "name": "empty.md",
+        "version_number": 1,
+        "source_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+        "source": "# Empty\n",
+        "annotations": []
+      }
+    ]
   }
 ]

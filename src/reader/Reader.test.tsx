@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { OpenedDocument } from "../api";
-import Reader from "./Reader";
+import Reader, { VersionReader } from "./Reader";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,5 +65,29 @@ describe("Reader", () => {
     const outside = new MouseEvent("click", { bubbles: true, cancelable: true });
     host.querySelector("article")!.dispatchEvent(outside);
     expect(outside.defaultPrevented).toBe(false); // other clicks are left alone
+  });
+});
+
+describe("VersionReader", () => {
+  const show = async (d: OpenedDocument) => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    // No backend is mocked: an older version must not ask Rust for anything.
+    await act(async () => root!.render(<VersionReader doc={d} views={[]} />));
+  };
+
+  it("shows the rendered html of that version, never its source, and asks Rust for nothing", async () => {
+    await show(doc);
+    expect(host.querySelector("article h1")?.textContent).toBe("Rendered title");
+    expect(host.querySelector("script")).toBeNull();
+    expect(host.textContent).not.toContain("__pwned");
+  });
+
+  it("never lets a link in an old version navigate the app window", async () => {
+    await show({ ...doc, html: '<p><a href="https://example.com/a">remote</a></p>' });
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    host.querySelector("article a")!.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
   });
 });
