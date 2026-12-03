@@ -10,6 +10,7 @@ use crate::domain::entities::{
 use crate::domain::project::DraftFile;
 use crate::export::{self, Exclusion, ExportPreview, ExportScope};
 use crate::feedback::{build_feedback, FeedbackInput};
+use crate::import::{self, ImportCandidate, Pending};
 use crate::markdown::{resolve_anchor, ResolvedAnchor};
 use crate::package;
 use crate::project::backup::Backups;
@@ -574,4 +575,64 @@ pub async fn save_package(
             .map(Some)
         },
     )
+}
+
+/// Asks the user for a revised file to import into the open document, and holds it until it is confirmed (F4 spec
+/// D19). A cancelled dialog returns `None` and leaves nothing pending. The path never reaches the web.
+#[tauri::command]
+pub async fn pick_import(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    relative_path: String,
+) -> Result<Option<ImportCandidate>, CommandError> {
+    let (id, root) = state.with_active(|_, scope| match scope {
+        Scope::Project {
+            id,
+            root,
+            relative_path: open,
+        } if *open == relative_path => Ok((id.clone(), root.clone())),
+        _ => Err(CommandError::new(
+            ErrorKind::Invalid,
+            "choose a file to import into the open project document",
+        )),
+    })??;
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("Markdown", &["md"])
+        .blocking_pick_file();
+    let Some(picked) = picked else {
+        state.set_pending(None)?;
+        return Ok(None);
+    };
+    let (name, bytes) = import::read_candidate(&picked.into_path().map_err(to_error)?)?;
+    let found = import::candidate(&root, &id, &relative_path, name, &bytes, &now_rfc3339())?;
+    state.set_pending(Some(Pending {
+        relative_path,
+        hash: found.hash.clone(),
+        bytes,
+    }))?;
+    Ok(Some(found))
+}
+
+/// Imports the file `pick_import` returned as a new version of the open document. `expected_hash` is the hash of the
+/// text the user was shown, so a file that changed since is refused (F4 spec D20).
+#[tauri::command]
+pub fn confirm_import(
+    state: State<'_, AppState>,
+    backups: State<'_, Backups>,
+    relative_path: String,
+    candidate_hash: String,
+    expected_hash: String,
+) -> Result<OpenedDocument, CommandError> {
+    let pending = state.pending_for(&relative_path, &candidate_hash)?;
+    let saved = state.import_active(
+        &relative_path,
+        &pending.bytes,
+        &expected_hash,
+        &backups,
+        &now_rfc3339(),
+    )?;
+    state.set_pending(None)?;
+    Ok(saved)
 }

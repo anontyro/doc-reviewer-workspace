@@ -1,0 +1,215 @@
+{
+  "_doc": "Anchor hardening cases (F4 spec D22). 'cases' resolve one selection against one file. 'versions' are comments made on v1.md and read on v2.md, which must be flagged stale. 'warning' is the export wording: ambiguous (matches N places), orphaned (not found), or null for a place that is unique. A quote with two matches that its context cannot separate is never resolved (PRD \u00a76.2, AT-07). 'candidates' is how many places the quote and its context match, which for these plain-text files is also the number of times the text appears. A case with 'rendered_only' quotes text that exists only in the rendered form (a heading marker is not rendered), so counting it in the raw file does not apply.",
+  "cases": [
+    {
+      "id": "repeat-no-context",
+      "file": "repeated.md",
+      "selected": "ship it",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "ambiguous",
+        "candidates": 2,
+        "warning": "ambiguous"
+      }
+    },
+    {
+      "id": "repeat-context-separates",
+      "file": "repeated.md",
+      "selected": "ship it",
+      "prefix": "We will ",
+      "suffix": " on Friday.",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "warning": null
+      }
+    },
+    {
+      "id": "repeat-prefix-alone-separates",
+      "file": "repeated.md",
+      "selected": "ship it",
+      "prefix": "They will ",
+      "suffix": "",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "warning": null
+      }
+    },
+    {
+      "id": "repeat-suffix-alone-separates",
+      "file": "repeated.md",
+      "selected": "ship it",
+      "prefix": "",
+      "suffix": " on Monday.",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "warning": null
+      }
+    },
+    {
+      "id": "repeat-identical-paragraphs",
+      "file": "repeated.md",
+      "selected": "Review the plan carefully.",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "ambiguous",
+        "candidates": 2,
+        "warning": "ambiguous"
+      }
+    },
+    {
+      "id": "repeat-context-cannot-separate",
+      "file": "repeated.md",
+      "selected": "plan",
+      "prefix": "Review the ",
+      "suffix": " carefully.",
+      "expected": {
+        "confidence": "ambiguous",
+        "candidates": 2,
+        "warning": "ambiguous"
+      }
+    },
+    {
+      "id": "repeat-overlap-in-one-block",
+      "file": "repeated.md",
+      "selected": "Alpha beta.",
+      "prefix": "",
+      "suffix": " Alpha beta.",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "warning": null
+      }
+    },
+    {
+      "id": "repeat-not-in-document",
+      "file": "repeated.md",
+      "selected": "Review the plan quickly.",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "orphaned",
+        "candidates": 0,
+        "warning": "orphaned"
+      }
+    },
+    {
+      "id": "heading-quote-also-body",
+      "file": "headings.md",
+      "selected": "Goals",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "ambiguous",
+        "candidates": 5,
+        "warning": "ambiguous"
+      }
+    },
+    {
+      "id": "heading-quote-body-context",
+      "file": "headings.md",
+      "selected": "Goals",
+      "prefix": "",
+      "suffix": " of this plan are small.",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "warning": null
+      }
+    },
+    {
+      "id": "heading-marker-only-in-code-fence",
+      "file": "headings.md",
+      "selected": "## Goals",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "warning": null
+      },
+      "rendered_only": true
+    }
+  ],
+  "versions": [
+    {
+      "id": "moved",
+      "selected": "Launch is planned for May.",
+      "prefix": "",
+      "suffix": "",
+      "v1": {
+        "confidence": "resolved",
+        "candidates": 1
+      },
+      "v2": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "warning": null
+      }
+    },
+    {
+      "id": "edited",
+      "selected": "The budget is fixed at ten units.",
+      "prefix": "",
+      "suffix": "",
+      "v1": {
+        "confidence": "resolved",
+        "candidates": 1
+      },
+      "v2": {
+        "confidence": "orphaned",
+        "candidates": 0,
+        "warning": "orphaned"
+      }
+    },
+    {
+      "id": "deleted",
+      "selected": "Delete this sentence soon.",
+      "prefix": "",
+      "suffix": "",
+      "v1": {
+        "confidence": "resolved",
+        "candidates": 1
+      },
+      "v2": {
+        "confidence": "orphaned",
+        "candidates": 0,
+        "warning": "orphaned"
+      }
+    },
+    {
+      "id": "now-repeated",
+      "selected": "The system must be local-first.",
+      "prefix": "",
+      "suffix": "",
+      "v1": {
+        "confidence": "resolved",
+        "candidates": 1
+      },
+      "v2": {
+        "confidence": "ambiguous",
+        "candidates": 2,
+        "warning": "ambiguous"
+      }
+    },
+    {
+      "id": "context-changed",
+      "selected": "fixed",
+      "prefix": "budget is ",
+      "suffix": " at ten",
+      "v1": {
+        "confidence": "resolved",
+        "candidates": 1
+      },
+      "v2": {
+        "confidence": "orphaned",
+        "candidates": 0,
+        "warning": "orphaned"
+      }
+    }
+  ]
+}

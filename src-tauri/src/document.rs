@@ -1,4 +1,5 @@
 use crate::domain::entities::{DocumentId, ProjectId, VersionId};
+use crate::import::Pending;
 use crate::project::backup::{self, Backups};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -115,6 +116,8 @@ struct Active {
 pub struct AppState {
     open: Mutex<Option<Active>>,
     project: Mutex<Option<ProjectContext>>,
+    /// The file picked for an import, until it is confirmed or replaced (F4 spec D19).
+    pending: Mutex<Option<Pending>>,
 }
 
 fn unavailable() -> CommandError {
@@ -216,9 +219,69 @@ impl AppState {
         Ok(saved)
     }
 
+    /// Keeps `pending` as the file to import. A new pick replaces the old one.
+    pub fn set_pending(&self, pending: Option<Pending>) -> Result<(), CommandError> {
+        *self.pending.lock().map_err(|_| unavailable())? = pending;
+        Ok(())
+    }
+
+    /// The pending import, if it is for `relative_path` and has `hash`. Otherwise `invalid`. It stays pending.
+    pub fn pending_for(&self, relative_path: &str, hash: &str) -> Result<Pending, CommandError> {
+        let invalid = |m: &str| CommandError::new(ErrorKind::Invalid, m);
+        let guard = self.pending.lock().map_err(|_| unavailable())?;
+        let p = guard
+            .as_ref()
+            .ok_or_else(|| invalid("no file is waiting to be imported"))?;
+        if p.relative_path != relative_path {
+            return Err(invalid("the picked file was for another document"));
+        }
+        if p.hash != hash {
+            return Err(invalid("the picked file is not the one that was confirmed"));
+        }
+        Ok(p.clone())
+    }
+
+    /// Imports `bytes` as a new version of the active document `relative_path` and makes the saved file the active
+    /// document. The state stays locked throughout, as for a save (F4 spec D20).
+    pub fn import_active(
+        &self,
+        relative_path: &str,
+        bytes: &[u8],
+        expected_hash: &str,
+        backups: &Backups,
+        now: &str,
+    ) -> Result<OpenedDocument, CommandError> {
+        let mut guard = self.open.lock().map_err(|_| unavailable())?;
+        let active = guard
+            .as_mut()
+            .ok_or_else(|| CommandError::new(ErrorKind::NoDocument, "no document is open"))?;
+        let Scope::Project {
+            relative_path: open_path,
+            ..
+        } = &active.scope
+        else {
+            return Err(CommandError::new(
+                ErrorKind::Invalid,
+                "a Quick Open file has no versions to import into",
+            ));
+        };
+        if open_path != relative_path {
+            return Err(CommandError::new(
+                ErrorKind::Invalid,
+                "that document is no longer the active one",
+            ));
+        }
+        let dir = backups.dir(&active.scope, &active.doc.document_id);
+        let saved =
+            crate::import::run(&active.doc, &active.scope, bytes, expected_hash, &dir, now)?;
+        active.doc = saved.clone();
+        Ok(saved)
+    }
+
     /// Switches project and closes the active document, so a document of one project is never shown in another.
     pub fn set_project(&self, project: Option<ProjectContext>) -> Result<(), CommandError> {
         *self.open.lock().map_err(|_| unavailable())? = None;
+        *self.pending.lock().map_err(|_| unavailable())? = None;
         *self.project_guard()? = project;
         Ok(())
     }
@@ -340,7 +403,7 @@ pub fn document_from_bytes(
 /// Writes `text` over the file of `doc`, but only if the file on disk still has the bytes `expected_hash` names
 /// (F3 spec D21). The write is atomic and keeps the file's permissions. Returns the document as it now is on disk,
 /// with the same id. Nothing is written on any error.
-fn save_text(
+pub(crate) fn save_text(
     doc: &OpenedDocument,
     text: &str,
     expected_hash: &str,
