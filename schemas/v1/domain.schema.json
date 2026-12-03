@@ -30,6 +30,9 @@
     },
     "review_round": {
       "$ref": "#/$defs/ReviewRound"
+    },
+    "versions_file": {
+      "$ref": "#/$defs/VersionsFile"
     }
   },
   "required": [
@@ -41,7 +44,8 @@
     "export_snapshot",
     "library_file",
     "draft_file",
-    "annotation_file"
+    "annotation_file",
+    "versions_file"
   ],
   "$defs": {
     "Anchor": {
@@ -268,8 +272,7 @@
           "$ref": "#/$defs/VersionId"
         },
         "origin": {
-          "description": "Free text until F4 (T-011) defines the values. The PRD names the field but not its values.",
-          "type": "string"
+          "$ref": "#/$defs/VersionOrigin"
         },
         "schema_version": {
           "type": "string"
@@ -323,6 +326,14 @@
         "saved_at"
       ]
     },
+    "ExportFormat": {
+      "description": "What an export snapshot recorded: the prompt that was copied, or a saved review package.",
+      "type": "string",
+      "enum": [
+        "prompt",
+        "package"
+      ]
+    },
     "ExportId": {
       "type": "string",
       "pattern": "^exp_.+$"
@@ -346,8 +357,7 @@
           }
         },
         "format": {
-          "description": "Free text until F4 (T-012/T-013): copied prompt or review package.",
-          "type": "string"
+          "$ref": "#/$defs/ExportFormat"
         },
         "id": {
           "$ref": "#/$defs/ExportId"
@@ -504,8 +514,7 @@
           "type": "string"
         },
         "state": {
-          "description": "Free text until F4 (T-011) defines the values. The PRD names the field but not its values.",
-          "type": "string"
+          "$ref": "#/$defs/RoundState"
         }
       },
       "required": [
@@ -519,6 +528,13 @@
     "RoundId": {
       "type": "string",
       "pattern": "^rnd_.+$"
+    },
+    "RoundState": {
+      "type": "string",
+      "enum": [
+        "open",
+        "completed"
+      ]
     },
     "SourceRange": {
       "description": "Derived helper, never the sole identity of a target. Units are fixed by decision 0005 after the F1 spike.",
@@ -543,6 +559,51 @@
     "VersionId": {
       "type": "string",
       "pattern": "^ver_.+$"
+    },
+    "VersionOrigin": {
+      "description": "How a snapshot came to exist (F4 decision D2). `pinned` keeps the bytes of a file that changed since the last\nsnapshot, just before an export or an import.",
+      "type": "string",
+      "enum": [
+        "added",
+        "imported",
+        "pinned"
+      ]
+    },
+    "VersionsFile": {
+      "description": "`<project>/.review-workspace/versions/<document_id>/index.json`. The snapshots it names sit beside it.",
+      "type": "object",
+      "properties": {
+        "active_version_id": {
+          "description": "Always the newest snapshot (D3).",
+          "$ref": "#/$defs/VersionId"
+        },
+        "document_id": {
+          "$ref": "#/$defs/DocumentId"
+        },
+        "rounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewRound"
+          }
+        },
+        "schema_version": {
+          "type": "string"
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DocumentVersion"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "document_id",
+        "active_version_id",
+        "versions",
+        "rounds"
+      ]
     }
   }
 }

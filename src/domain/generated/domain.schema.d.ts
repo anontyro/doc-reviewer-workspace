@@ -24,7 +24,17 @@ export type DocumentId = string;
 export type VersionId = string;
 export type DocumentFormat = "markdown" | "pdf";
 export type ProjectId = string;
+/**
+ * How a snapshot came to exist (F4 decision D2). `pinned` keeps the bytes of a file that changed since the last
+ * snapshot, just before an export or an import.
+ */
+export type VersionOrigin = "added" | "imported" | "pinned";
+/**
+ * What an export snapshot recorded: the prompt that was copied, or a saved review package.
+ */
+export type ExportFormat = "prompt" | "package";
 export type ExportId = string;
+export type RoundState = "open" | "completed";
 
 /**
  * Root used only to emit one schema holding every entity under `$defs`. Never serialised.
@@ -39,6 +49,7 @@ export interface DomainSchemas {
   library_file: LibraryFile;
   project_file: ProjectFile;
   review_round: ReviewRound;
+  versions_file: VersionsFile;
 }
 export interface Annotation {
   action_type: AnnotationAction;
@@ -109,10 +120,7 @@ export interface DocumentVersion {
   created_at: string;
   document_id: DocumentId;
   id: VersionId;
-  /**
-   * Free text until F4 (T-011) defines the values. The PRD names the field but not its values.
-   */
-  origin: string;
+  origin: VersionOrigin;
   schema_version: string;
   snapshot_path: string;
   version_number: number;
@@ -132,10 +140,7 @@ export interface ExportSnapshot {
   annotation_ids: AnnotationId[];
   created_at: string;
   document_version_refs: VersionId[];
-  /**
-   * Free text until F4 (T-012/T-013): copied prompt or review package.
-   */
-  format: string;
+  format: ExportFormat;
   id: ExportId;
   payload_hash: string;
   relative_output_path?: string | null;
@@ -185,8 +190,18 @@ export interface ReviewRound {
   document_version_id: VersionId;
   id: RoundId;
   schema_version: string;
+  state: RoundState;
+}
+/**
+ * `<project>/.review-workspace/versions/<document_id>/index.json`. The snapshots it names sit beside it.
+ */
+export interface VersionsFile {
   /**
-   * Free text until F4 (T-011) defines the values. The PRD names the field but not its values.
+   * Always the newest snapshot (D3).
    */
-  state: string;
+  active_version_id: string;
+  document_id: DocumentId;
+  rounds: ReviewRound[];
+  schema_version: string;
+  versions: DocumentVersion[];
 }

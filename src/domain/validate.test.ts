@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Annotation } from "./generated/domain.schema";
+import type { Annotation, VersionsFile } from "./generated/domain.schema";
 import type { ExportManifest } from "./generated/export-manifest.schema";
 import { ENTITY_NAMES, validateEntity, type EntityName } from "./validate";
 
@@ -50,6 +50,14 @@ describe("domain schema validation", () => {
     expect(validateEntity("AnnotationFile", file.value)).toEqual({ ok: true });
     const broken = { ...(file.value as object), next_sequence: "3" };
     expect(validateEntity("AnnotationFile", broken).ok).toBe(false);
+  });
+
+  it("keeps the version index to the origins and states the Rust enums allow", () => {
+    const file = valid.find((c) => c.name === "VersionsFile valid")!.value as VersionsFile;
+    expect(file.versions.map((v) => v.origin)).toEqual(["added", "imported"]);
+    expect(file.rounds.map((r) => r.state)).toEqual(["completed", "open"]);
+    const bad = { ...file, rounds: [{ ...file.rounds[0], state: "closed" }] };
+    expect(validateEntity("VersionsFile", bad).ok).toBe(false);
   });
 
   it("gives the generated TS types the same shape the validator accepts", () => {

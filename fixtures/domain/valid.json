@@ -50,10 +50,7 @@
         "exact": "The system must use an external identity broker.",
         "prefix": "Authentication should be straightforward.",
         "suffix": "",
-        "heading_path": [
-          "Architecture",
-          "Authentication"
-        ],
+        "heading_path": ["Architecture", "Authentication"],
         "source_range": {
           "start": 120,
           "end": 168
@@ -73,13 +70,9 @@
       "schema_version": "1.0.0",
       "id": "exp_001",
       "created_at": "2026-11-06T00:00:00Z",
-      "format": "copy_prompt",
-      "document_version_refs": [
-        "ver_002"
-      ],
-      "annotation_ids": [
-        "rev_014"
-      ],
+      "format": "prompt",
+      "document_version_refs": ["ver_002"],
+      "annotation_ids": ["rev_014"],
       "payload_hash": "3bde25aa196f34a2b1115bf8c6191d69955672827927520142d3c2cef49f2e9e"
     }
   },
@@ -108,10 +101,7 @@
                 "exact": "The system must use an external identity broker.",
                 "prefix": "Authentication should be straightforward.",
                 "suffix": "",
-                "heading_path": [
-                  "Architecture",
-                  "Authentication"
-                ],
+                "heading_path": ["Architecture", "Authentication"],
                 "source_line_start": 128,
                 "source_line_end": 134,
                 "confidence": "resolved"
@@ -135,10 +125,7 @@
         "exact": "The system must use an external identity broker.",
         "prefix": "Authentication should be straightforward.",
         "suffix": "",
-        "heading_path": [
-          "Architecture",
-          "Authentication"
-        ],
+        "heading_path": ["Architecture", "Authentication"],
         "source_hash": "3bde25aa196f34a2b1115bf8c6191d69955672827927520142d3c2cef49f2e9e",
         "confidence": "resolved"
       },
@@ -167,10 +154,7 @@
             "exact": "The system must use an external identity broker.",
             "prefix": "Authentication should be straightforward.",
             "suffix": "",
-            "heading_path": [
-              "Architecture",
-              "Authentication"
-            ],
+            "heading_path": ["Architecture", "Authentication"],
             "source_range": {
               "start": 120,
               "end": 168
@@ -258,6 +242,116 @@
       "base_hash": "0000000000000000000000000000000000000000000000000000000000000000",
       "text": "# Draft\r\nunsaved ✍\n",
       "saved_at": "2026-11-20T10:00:00Z"
+    }
+  },
+  {
+    "name": "VersionsFile valid",
+    "type": "VersionsFile",
+    "value": {
+      "schema_version": "1.0.0",
+      "document_id": "doc_0123456789abcdef",
+      "active_version_id": "ver_9f86d081884c7d65",
+      "versions": [
+        {
+          "schema_version": "1.0.0",
+          "id": "ver_3bde25aa196f34a2",
+          "document_id": "doc_0123456789abcdef",
+          "version_number": 1,
+          "content_hash": "3bde25aa196f34a2b1115bf8c6191d69955672827927520142d3c2cef49f2e9e",
+          "snapshot_path": "v0001-3bde25aa.md",
+          "created_at": "2026-12-03T10:00:00Z",
+          "origin": "added"
+        },
+        {
+          "schema_version": "1.0.0",
+          "id": "ver_9f86d081884c7d65",
+          "document_id": "doc_0123456789abcdef",
+          "version_number": 2,
+          "content_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+          "snapshot_path": "v0002-9f86d081.md",
+          "created_at": "2026-12-03T11:00:00Z",
+          "origin": "imported"
+        }
+      ],
+      "rounds": [
+        {
+          "schema_version": "1.0.0",
+          "id": "rnd_0001",
+          "document_version_id": "ver_3bde25aa196f34a2",
+          "state": "completed",
+          "created_at": "2026-12-03T10:00:00Z",
+          "completed_at": "2026-12-03T11:00:00Z"
+        },
+        {
+          "schema_version": "1.0.0",
+          "id": "rnd_0002",
+          "document_version_id": "ver_9f86d081884c7d65",
+          "state": "open",
+          "created_at": "2026-12-03T11:00:00Z"
+        }
+      ]
+    }
+  },
+  {
+    "name": "VersionsFile valid with a pinned version",
+    "type": "VersionsFile",
+    "value": {
+      "schema_version": "1.0.0",
+      "document_id": "doc_0123456789abcdef",
+      "active_version_id": "ver_9f86d081884c7d65",
+      "versions": [
+        {
+          "schema_version": "1.0.0",
+          "id": "ver_3bde25aa196f34a2",
+          "document_id": "doc_0123456789abcdef",
+          "version_number": 1,
+          "content_hash": "3bde25aa196f34a2b1115bf8c6191d69955672827927520142d3c2cef49f2e9e",
+          "snapshot_path": "v0001-3bde25aa.md",
+          "created_at": "2026-12-03T10:00:00Z",
+          "origin": "added"
+        },
+        {
+          "schema_version": "1.0.0",
+          "id": "ver_9f86d081884c7d65",
+          "document_id": "doc_0123456789abcdef",
+          "version_number": 2,
+          "content_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+          "snapshot_path": "v0002-9f86d081.md",
+          "created_at": "2026-12-03T11:00:00Z",
+          "origin": "pinned"
+        }
+      ],
+      "rounds": [
+        {
+          "schema_version": "1.0.0",
+          "id": "rnd_0001",
+          "document_version_id": "ver_3bde25aa196f34a2",
+          "state": "completed",
+          "created_at": "2026-12-03T10:00:00Z",
+          "completed_at": "2026-12-03T11:00:00Z"
+        },
+        {
+          "schema_version": "1.0.0",
+          "id": "rnd_0002",
+          "document_version_id": "ver_9f86d081884c7d65",
+          "state": "open",
+          "created_at": "2026-12-03T11:00:00Z"
+        }
+      ]
+    }
+  },
+  {
+    "name": "ExportSnapshot valid package",
+    "type": "ExportSnapshot",
+    "value": {
+      "schema_version": "1.0.0",
+      "id": "exp_001",
+      "created_at": "2026-11-06T00:00:00Z",
+      "format": "package",
+      "document_version_refs": ["ver_002"],
+      "annotation_ids": ["rev_014"],
+      "payload_hash": "3bde25aa196f34a2b1115bf8c6191d69955672827927520142d3c2cef49f2e9e",
+      "relative_output_path": ".review-workspace/exports/exp_0123456789ab/review-package.zip"
     }
   }
 ]

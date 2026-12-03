@@ -68,6 +68,31 @@ pub enum AnnotationStatus {
     Superseded,
 }
 
+/// How a snapshot came to exist (F4 decision D2). `pinned` keeps the bytes of a file that changed since the last
+/// snapshot, just before an export or an import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VersionOrigin {
+    Added,
+    Imported,
+    Pinned,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundState {
+    Open,
+    Completed,
+}
+
+/// What an export snapshot recorded: the prompt that was copied, or a saved review package.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ExportFormat {
+    Prompt,
+    Package,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Document {
     pub schema_version: String,
@@ -88,8 +113,7 @@ pub struct DocumentVersion {
     pub content_hash: String,
     pub snapshot_path: String,
     pub created_at: String,
-    /// Free text until F4 (T-011) defines the values. The PRD names the field but not its values.
-    pub origin: String,
+    pub origin: VersionOrigin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -97,8 +121,7 @@ pub struct ReviewRound {
     pub schema_version: String,
     pub id: RoundId,
     pub document_version_id: VersionId,
-    /// Free text until F4 (T-011) defines the values. The PRD names the field but not its values.
-    pub state: String,
+    pub state: RoundState,
     pub created_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<String>,
@@ -125,8 +148,7 @@ pub struct ExportSnapshot {
     pub schema_version: String,
     pub id: ExportId,
     pub created_at: String,
-    /// Free text until F4 (T-012/T-013): copied prompt or review package.
-    pub format: String,
+    pub format: ExportFormat,
     pub document_version_refs: Vec<VersionId>,
     pub annotation_ids: Vec<AnnotationId>,
     pub payload_hash: String,
@@ -163,6 +185,15 @@ mod tests {
         assert!(serde_json::from_value::<AnnotationAction>(json!("rewrite")).is_err());
         assert!(serde_json::from_value::<AnnotationStatus>(json!("Open")).is_err());
         assert!(serde_json::from_value::<DocumentFormat>(json!("docx")).is_err());
+        assert!(serde_json::from_value::<VersionOrigin>(json!("export_pin")).is_err());
+        assert!(serde_json::from_value::<RoundState>(json!("Open")).is_err());
+        assert!(serde_json::from_value::<ExportFormat>(json!("copy_prompt")).is_err());
+        for (o, ok) in [("added", true), ("imported", true), ("pinned", true)] {
+            assert_eq!(
+                serde_json::from_value::<VersionOrigin>(json!(o)).is_ok(),
+                ok
+            );
+        }
         for a in [
             "comment", "replace", "remove", "expand", "question", "approve",
         ] {

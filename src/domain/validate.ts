@@ -12,6 +12,7 @@ export const ENTITY_NAMES = [
   "ProjectFile",
   "LibraryFile",
   "DraftFile",
+  "VersionsFile",
 ] as const;
 export type EntityName = (typeof ENTITY_NAMES)[number] | "ExportManifest";
 

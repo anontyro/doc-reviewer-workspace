@@ -6,11 +6,13 @@ pub mod export;
 pub mod project;
 pub mod schema_version;
 pub mod store;
+pub mod versions;
 
 use entities::{Annotation, Document, DocumentVersion, ExportSnapshot, ReviewRound};
 use project::{DraftFile, LibraryFile, ProjectFile};
 use schemars::{schema_for, JsonSchema};
 use store::AnnotationFile;
+use versions::VersionsFile;
 
 /// Root used only to emit one schema holding every entity under `$defs`. Never serialised.
 #[derive(JsonSchema)]
@@ -25,6 +27,7 @@ struct DomainSchemas {
     library_file: LibraryFile,
     draft_file: DraftFile,
     annotation_file: AnnotationFile,
+    versions_file: VersionsFile,
 }
 
 /// `(file name under schemas/v1, pretty JSON)` for every generated schema.

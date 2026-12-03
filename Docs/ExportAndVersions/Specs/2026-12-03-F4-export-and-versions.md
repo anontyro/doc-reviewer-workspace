@@ -397,12 +397,12 @@ Shared acceptance for every package:
   - `src-tauri/src/lib.rs`
   - `src-tauri/src/commands.rs`
   - `src-tauri/tests/package.rs` (new)
-  - `schemas/v1/manifest.schema.json`
+  - `schemas/v1/export-manifest.schema.json`
   - `Docs/ExportAndVersions/Decisions/0006-review-package.md` (new)
 - Acceptance criteria:
   1. `save_package` follows D18 and `write_package` produces the D15 layout, with the `zip` crate pinned in `Cargo.toml` and named in decision 0006.
   2. Two writes of the same export give identical bytes (D16), and a package of two documents unpacks in a test to exactly the selected sources, comments and an `instructions.md` equal to the preview (AT-08).
-  3. Every manifest source hash matches the unpacked bytes and the snapshot on disk, and the manifest validates against `schemas/v1/manifest.schema.json` (D17).
+  3. Every manifest source hash matches the unpacked bytes and the snapshot on disk, and the manifest validates against `schemas/v1/export-manifest.schema.json` (D17).
   4. A forged `relative_path` (`../x`, `/abs`, nested, empty) is refused before any write, a source over 10 MiB or a package over 100 MiB fails `too_large`, and a failed write leaves no temp file and no export record.
   5. A cancelled dialog writes nothing and returns `None`.
   6. Decision record 0006 is written.
