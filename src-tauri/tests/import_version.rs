@@ -409,3 +409,30 @@ fn a_failure_writing_the_index_loses_nothing_and_the_next_pin_makes_the_new_byte
         "no round change: the import did not finish"
     );
 }
+
+#[test]
+fn bytes_of_an_older_version_are_refused_so_its_round_and_comments_stay_reachable() {
+    let w = world("imp-older");
+    w.comment("beta", "round one comment");
+    let shown = w.open();
+    w.import(V2.as_bytes(), &shown).unwrap();
+    let shown = w.open();
+    let before = tree(&w.t.0);
+
+    let e = w.import(V1.as_bytes(), &shown).unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Invalid);
+    assert!(e.message.contains("same as version 1"), "{}", e.message);
+    assert_eq!(tree(&w.t.0), before, "nothing was written");
+
+    // Version 1 still reads as round one, with its comment.
+    let f = w.index();
+    let round = versions::round_of(&f, &f.versions[0]).unwrap();
+    let doc = open_in_project(&w.root, &w.project, "doc.md").unwrap();
+    let n = w
+        .store
+        .for_scope(&w.scope())
+        .list_in(&doc, &round.id)
+        .unwrap()
+        .len();
+    assert_eq!((round.id.clone(), n), (f.rounds[0].id.clone(), 1));
+}

@@ -3,14 +3,16 @@
 use crate::document::{sha256_hex, CommandError, ErrorKind, MAX_BYTES};
 use crate::domain::anchor::AnchorConfidence;
 use crate::domain::entities::{Annotation, DocumentId, ProjectId};
+use crate::domain::entities::{ExportFormat, ExportId, ExportSnapshot};
 use crate::domain::export::{
     ExportManifest, ManifestAnnotation, ManifestDocument, ManifestScope, ManifestTarget, TargetKind,
 };
 use crate::domain::schema_version::CURRENT_SCHEMA_VERSION;
-use crate::export::{Built, ExportScope};
+use crate::export::{self, Built, ExportScope, ProjectRef, Request};
 use crate::feedback::line_range;
 use crate::project::{paths::validate_relative, versions};
 use crate::store::atomic::write_atomic;
+use crate::store::Store;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -247,4 +249,31 @@ pub fn write_package(
 ) -> Result<(), CommandError> {
     let zip = build_package(root, project, created_at, built)?;
     write_atomic(dest, &zip).map_err(|e| io(format!("could not save the package: {e}")))
+}
+
+/// Saves the previewed export as a package at `dest`, then records it. The id is checked first, so a package of
+/// something other than what the user previewed is never written (D14, D18).
+pub fn save(
+    dest: &Path,
+    p: &ProjectRef,
+    store: &Store,
+    req: &Request,
+    export_id: &ExportId,
+    now: &str,
+) -> Result<ExportSnapshot, CommandError> {
+    let built = export::preview(p, store, req, now)?;
+    if &built.preview.export_id != export_id {
+        return Err(CommandError::new(
+            ErrorKind::Conflict,
+            "the comments or versions changed since the preview. Preview again before saving.",
+        ));
+    }
+    let created_at = export::recorded_at(p.root, export_id)?.unwrap_or_else(|| now.to_string());
+    write_package(dest, p.root, p.id, &created_at, &built)?;
+    let output = std::fs::canonicalize(dest).ok().and_then(|d| {
+        d.strip_prefix(p.root)
+            .ok()
+            .map(|r| r.to_string_lossy().into_owned())
+    });
+    export::record(p, store, req, export_id, ExportFormat::Package, output, now)
 }

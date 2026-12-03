@@ -74,6 +74,16 @@ fn load(root: &Path, document: &DocumentId) -> Result<Option<VersionsFile>, Comm
             path.display()
         )));
     }
+    // The index sits in a folder that can come from someone else: a snapshot is a file beside it, never a path.
+    for v in &file.versions {
+        let name = &v.snapshot_path;
+        if name.is_empty() || name == ".." || name.starts_with('.') || name.contains(['/', '\\']) {
+            return Err(CommandError::io(format!(
+                "the version index {} is unusable: \"{name}\" is not a snapshot name",
+                path.display()
+            )));
+        }
+    }
     Ok(Some(file))
 }
 

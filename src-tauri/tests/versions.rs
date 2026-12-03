@@ -408,3 +408,26 @@ fn an_oversize_or_missing_working_file_fails_cleanly_and_writes_no_index() {
     );
     assert!(!root.join(".review-workspace").exists());
 }
+
+#[test]
+fn an_index_whose_snapshot_name_is_a_path_is_refused_and_left_alone() {
+    let w = world("ver-hostile", b"# One\n");
+    let good = fs::read_to_string(w.index_path()).unwrap();
+    let name = w.index().versions[0].snapshot_path.clone();
+    for bad in ["../../x.md", "a/b.md", "..", ".hidden.md", "", "a\\b.md"] {
+        let hostile = good.replace(&format!("\"{name}\""), &format!("{bad:?}"));
+        assert_ne!(hostile, good);
+        fs::write(w.index_path(), &hostile).unwrap();
+        let e = versions::read(&w.root, &w.project, "doc.md").unwrap_err();
+        assert!(
+            e.message.contains("is not a snapshot name"),
+            "{bad}: {}",
+            e.message
+        );
+        assert_eq!(
+            fs::read_to_string(w.index_path()).unwrap(),
+            hostile,
+            "{bad}"
+        );
+    }
+}

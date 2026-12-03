@@ -100,16 +100,16 @@ pub fn run(
     }
     // (2) Bytes that exist only in the working file become a version first.
     let (mut file, _) = versions::pin_working(root, project, relative_path, now)?;
-    let current = file
-        .versions
-        .iter()
-        .find(|v| v.id == file.active_version_id)
-        .map(|v| v.content_hash.clone());
-    if current.as_deref() == Some(sha256_hex(bytes).as_str()) {
-        return Err(CommandError::new(
-            ErrorKind::Invalid,
-            "the file is the same as the current version",
-        ));
+    // Bytes of any stored version are refused: reusing an old version would open the new round on it, and that
+    // version's own round and comments could no longer be reached from the history.
+    let hash = sha256_hex(bytes);
+    if let Some(v) = file.versions.iter().find(|v| v.content_hash == hash) {
+        let message = if v.id == file.active_version_id {
+            "the file is the same as the current version".to_string()
+        } else {
+            format!("the file is the same as version {}", v.version_number)
+        };
+        return Err(CommandError::new(ErrorKind::Invalid, message));
     }
     // (3) The new snapshot.
     let (version, added) = versions::add_version(&mut file, bytes, VersionOrigin::Imported, now)?;

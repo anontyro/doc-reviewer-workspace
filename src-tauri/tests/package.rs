@@ -1,9 +1,10 @@
 //! The review package: layout, determinism, verification and path safety (F4 spec D15 to D17, AT-08).
 use llm_review_workspace_lib::document::{open_in_project, ErrorKind, Scope};
+use llm_review_workspace_lib::domain::entities::ExportFormat;
 use llm_review_workspace_lib::domain::entities::{DocumentId, ProjectId};
 use llm_review_workspace_lib::domain::export::{ExportManifest, ManifestScope};
 use llm_review_workspace_lib::export::{self, Built, ExportScope, ProjectRef, Request};
-use llm_review_workspace_lib::package::{build_package, write_package};
+use llm_review_workspace_lib::package::{self, build_package, write_package};
 use llm_review_workspace_lib::project::{versions, DocumentEntry, Projects};
 use llm_review_workspace_lib::store::Store;
 use std::{collections::BTreeMap, fs, io::Read, path::PathBuf};
@@ -330,4 +331,50 @@ fn every_entry_has_a_fixed_time_and_mode_so_bytes_do_not_depend_on_when_it_was_s
         );
         assert_eq!(f.unix_mode().unwrap() & 0o777, 0o644, "{}", f.name());
     }
+}
+
+fn project_ref(w: &World) -> ProjectRef<'_> {
+    ProjectRef {
+        root: &w.root,
+        id: &w.project,
+        name: "Launch",
+        documents: &w.docs,
+    }
+}
+
+const WHOLE: Request<'static> = Request {
+    scope: ExportScope::Project,
+    document_ids: &[],
+    active: Some("a.md"),
+    excluded: &[],
+};
+
+#[test]
+fn saving_a_package_checks_the_preview_id_first_and_records_the_file_it_wrote() {
+    let w = world("pkg-save");
+    let id = w.built(ExportScope::Project, &[]).preview.export_id;
+
+    // An id that is not the preview's writes nothing and records nothing.
+    let stale = serde_json::from_str("\"exp_000000000000\"").unwrap();
+    let dest = w.root.join("out.zip");
+    let e = package::save(&dest, &project_ref(&w), &w.store, &WHOLE, &stale, T1).unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Conflict);
+    assert!(!dest.exists());
+    assert!(!w.root.join(".review-workspace/exports").exists());
+
+    // The right id writes the package and records it as a package, naming the file inside the project.
+    let record = package::save(&dest, &project_ref(&w), &w.store, &WHOLE, &id, T1).unwrap();
+    assert_eq!(record.format, ExportFormat::Package);
+    assert_eq!(record.relative_output_path.as_deref(), Some("out.zip"));
+    assert_eq!(
+        unpack(&fs::read(&dest).unwrap())["instructions.md"],
+        w.built(ExportScope::Project, &[]).preview.prompt.as_bytes()
+    );
+    assert!(w
+        .root
+        .join(format!(
+            ".review-workspace/exports/{}/export.json",
+            String::from(id)
+        ))
+        .is_file());
 }

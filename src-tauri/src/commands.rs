@@ -387,8 +387,7 @@ pub fn read_version(
             versions::version_bytes(root, id, relative_path, &version_id, &now_rfc3339())?;
         let snapshot = document_from_bytes(
             doc.name.clone(),
-            root.join(".review-workspace")
-                .join("versions")
+            versions::dir(root, &doc.document_id)
                 .join(&version.snapshot_path)
                 .to_string_lossy()
                 .into_owned(),
@@ -546,34 +545,7 @@ pub async fn save_package(
         scope,
         &document_ids,
         &excluded,
-        |p, r| {
-            let now = now_rfc3339();
-            let built = export::preview(p, &store, r, &now)?;
-            if built.preview.export_id != export_id {
-                return Err(CommandError::new(
-                ErrorKind::Conflict,
-                "the comments or versions changed since the preview. Preview again before saving.",
-            ));
-            }
-            let created_at =
-                export::recorded_at(p.root, &export_id)?.unwrap_or_else(|| now.clone());
-            package::write_package(&dest, p.root, p.id, &created_at, &built)?;
-            let output = std::fs::canonicalize(&dest).ok().and_then(|d| {
-                d.strip_prefix(p.root)
-                    .ok()
-                    .map(|r| r.to_string_lossy().into_owned())
-            });
-            export::record(
-                p,
-                &store,
-                r,
-                &export_id,
-                ExportFormat::Package,
-                output,
-                &now,
-            )
-            .map(Some)
-        },
+        |p, r| package::save(&dest, p, &store, r, &export_id, &now_rfc3339()).map(Some),
     )
 }
 
