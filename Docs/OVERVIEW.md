@@ -29,15 +29,16 @@ gate passes, because earlier spike results change their shape.
 | F1 | `FoundationSpike` | M0 | T-001, T-002, T-003 | Key risks understood or mitigated (§12.2) | [F1 spec](FoundationSpike/Specs/2026-11-13-F1-foundation-spike.md) | Done |
 | F2 | `MarkdownPrototype` | M1 | T-004, T-005, T-006, T-007 | Real LLM handoff works; no comments lost on restart (§5.1) | [F2 spec](MarkdownPrototype/Specs/2026-11-20-F2-markdown-prototype.md) | Done |
 | F3 | `ProjectsAndPersistence` | M2 → v0.1 alpha | T-008, T-009, T-010, T-016 | Review resumes after restart; real project managed safely (§5.2) | [F3 spec](ProjectsAndPersistence/Specs/2026-11-20-F3-projects-and-persistence.md) | Built, audited, awaiting manual test (all 6 waves) |
-| F4 | `ExportAndVersions` | M3 → v0.1.0 | T-011, T-012, T-013, T-014, T-015 | One reliable two-version LLM cycle; no data loss (§5.3) | [F4 spec](ExportAndVersions/Specs/2026-12-03-F4-export-and-versions.md) | Spec approved, not built. F3 manual test still open |
-| F5 | `PdfReview` | M4 → v0.2.0 | T-017, T-018 | Markdown and text PDFs reviewed and exported reliably (§5.4) | not written | Blocked on F4 |
+| F4 | `ExportAndVersions` | M3 → v0.1.0 | T-011, T-012, T-013, T-014, T-015 | One reliable two-version LLM cycle; no data loss (§5.3) | [F4 spec](ExportAndVersions/Specs/2026-12-03-F4-export-and-versions.md) | Built, manual test passed, completed 2026-12-03 (4/5). Pre-PR audit pending |
+| F4.5 | `LookAndFeel` | between M3 and M4 | none (follow-up, PRD §9.3) | Workspace layout and navigation restyled; light and dark follow the system; behaviour and tests unchanged | not written | Next, after the F4 audit |
+| F5 | `PdfReview` | M4 → v0.2.0 | T-017, T-018 | Markdown and text PDFs reviewed and exported reliably (§5.4) | not written | Blocked on F4.5, so the PDF viewer is built on the new tokens |
 
 **Follow-ups to place (raised in F3 manual use, 2026-11-24), not yet specced:**
-- **Theming and dark mode.** Restyle the workspace (the left nav does not read as navigation) and follow the system
+- **Theming and dark mode (now F4.5 `LookAndFeel`).** Restyle the workspace (the left nav does not read as navigation) and follow the system
   light/dark preference with CSS variables. PRD §9.3 recommends it. F3 listed themes as a non-goal.
 - **Multi-block comments.** F2 decision 0002 refuses a selection across blocks, so highlighting several bullets cannot
   be commented. Fixing it changes the anchor model (a quote across blocks, multi-range highlights, export wording),
-  so it needs a decision record and a PRD revision note. Natural home: F4 anchor hardening (AT-07).
+  so it needs a decision record and a PRD revision note. Done in F4 R4 (decision 0009).
 
 **Deferred, no specs yet:** T-019 visual diff (M5), T-020 accessibility and performance baseline (spans F3 to F5),
 T-021 DOCX/XLSX spikes (M6/M7), AI assist (M8). See PRD §5.5 and §16.

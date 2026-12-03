@@ -11,7 +11,7 @@ Work item: F4 (PRD milestone M3, usable v0.1). Releases map to these tasks:
 
 Branch: none. Work on `main` until CLAUDE.md says otherwise.
 Design: mockups cited by path, not copied: `Docs/02_markdown_review.png` (review layout), `Docs/04_export_preview.png` (export preview), `Docs/05_version_history.png` (version history). Open the files before building R1 and R2 UI. Where a mockup shows more than this spec lists, this spec wins.
-Status: **approved 2026-12-03**.
+Status: **completed 2026-12-03**.
 Manual testing: `Docs/ExportAndVersions/Testing/MANUAL-TESTING-F4-export-and-versions.md`.
 Decisions: `Docs/ExportAndVersions/Decisions/` (README lists every planned record and the package that writes it).
 
@@ -518,3 +518,59 @@ Shared acceptance for every package:
 - **Package in F4 → D15 to D18.** A zip, with the `zip` crate named in decision 0006.
 - **Multi-block comments → D24 to D27.** Their own last release, so they can be cut.
 - **Unsaved edits when creating a new version → D6.** The user saves or discards first, and Rust reads only the file on disk.
+
+## Completion
+
+- Completed: 2026-12-03
+- Range: `ba8a672..f2ea69f`
+- Rating: 4/5 (the user)
+- Packages: 12/12 done
+- Acceptance criteria: 67/67 verified
+- Deviations: 8
+- Files outside ownedFiles: 6
+- Owned files untouched: 3
+
+### Summary
+
+A project document now keeps immutable versions and review rounds. The user can preview and copy one prompt for a document, chosen documents or the whole project, with per-comment exclusion. They can save a deterministic zip package, and import a revised file as a new version, which closes the old round and opens a new one. Anchors fail closed on repeated and edited text, and a comment can span up to 20 paragraphs, headings and list items. Lane checks at the head commit: web `pnpm run check` green, Playwright 86 passed (Chromium and WebKit), Rust fmt, clippy and `cargo test` clean. The user ran the manual test in the real app and found it OK.
+
+### Changes by package
+
+| Package | Status | Notes |
+|---|---|---|
+| P1 | done | Version, round and export enums, `VersionsFile` with schema and fixtures. |
+| P2 | done | Version store, rounds, `list_versions`, `read_version`; decisions 0001, 0002. `project_service.rs` not touched. |
+| P3 | done | Web API, fakes, `useVersions`. `useAnnotations.ts` not touched. |
+| P4 | done | Read-only History panel and version reader; decision 0003. |
+| P5 | done | Multi-document export service and snapshot record; decisions 0004, 0005. |
+| P6 | done | Scope chooser and preview panel. |
+| P7 | done | Zip package writer (`zip =2.6.1`, deflate only); decision 0006. |
+| P8 | done | Import as new version, ordered writes; decision 0007. |
+| P9 | done | Package and import UI, with Playwright specs. |
+| P10 | done | Anchor fixtures and tests; no resolver defects found; decision 0008. |
+| P11 | done | Multi-block anchors in Rust and PRD revision note; decision 0009. |
+| P12 | done | Multi-block capture, highlight and panel on the web. `useSelection.ts` not touched. |
+
+### Deviations
+
+- **D10 / P5 · Exclusion key.** Spec: an exclusion names an annotation. Built: `Exclusion` is `{document_id, annotation_id}`. Why: ids only unique per document in a project export.
+- **D20 / P8 · Crash recovery.** Spec: `ensure` recovers bytes written before the index. Built: the next `pin_working` does, because `ensure` changes nothing once an index exists.
+- **D17 / P7 · Manifest validation.** Spec: validate against the schema. Built: a typed parse on read. Why: no schema validator in Rust, and the dependency was not approved. The `instructions.md` and file-count checks in the verifier cannot be tested without changing the writer (decision 0006).
+- **D12 / P5 · Version named by an export.** Spec: the export refers to the version it was made on. Built: that reading, with the stale-warning wording unchanged.
+- **D25 / P12 · Old tests rewritten.** Spec: existing tests unchanged. Built: three unit tests and one Playwright test that asserted "a selection across blocks is refused" now assert the new rule, and keep refusal for table cells and code blocks. Why: that rule is what R4b removes.
+- **D27 / P11 · Over-limit quotes.** Spec: a specific refusal. Built: Rust reports `orphaned` and only the web capture shows the specific message. Why: Rust has no place to send it before an annotation exists.
+- **D6 / P9 · Unsaved edits.** Spec: the user saves or discards first. Built: import is blocked with a message, not an inline save/discard prompt.
+- **Outside owned files.** `e2e/review.spec.ts`, `src-tauri/src/domain/export.rs` (manifest `scope`, `partial`), `src/domain/generated/export-manifest.schema.d.ts`, `src/editor/editor.test.tsx`, `src/workspace/recovery.test.tsx`, `src/workspace/workspace.test.tsx` (added `document_id`). Also extra changes inside owned files: `view_of` and `document_id` in `project/service.rs`, `Built.documents` in `export.rs`, `line_range` in `feedback.rs`, `anchor.rs` doc comment, and a bullet list in `e2e/fakeTauri.ts`.
+
+### Follow-ups
+
+- Tauri commands `read_version`, `preview_export`, `record_export`, `save_package`, `pick_import`, `confirm_import` have no direct Rust test (they need a mock app). Tracked here.
+- If import step 5 (the index) fails, the open document stays stale until reload.
+- A package saved from an already-copied export keeps the old export record and does not store the package path.
+- A selection whose boundary is an element, not a text node, is not handled specially.
+- Theming, dark mode and layout: now the `LookAndFeel` feature in `Docs/OVERVIEW.md`.
+- F3 real-app items (CSP, CodeMirror styling, shortcuts) are still only partly confirmed.
+
+### Rating notes
+
+The spec held for eleven of the twelve packages. The ambiguity was in D25, where "existing tests unchanged" could not hold, and in the ids and recovery details that only appeared while building.
