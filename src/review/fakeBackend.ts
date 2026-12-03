@@ -62,6 +62,14 @@ export function fakeBackend(doc: OpenedDocument) {
     workingDiffers: false,
     /** The ids of the exports `record_export` was asked to record. */
     recorded: [] as string[],
+    /** What the save dialog does: true saves a package, false is cancelled. */
+    savePackage: true,
+    /** The ids of the packages saved. */
+    packages: [] as string[],
+    /** What the import dialog picks. null means the user cancelled. */
+    importPick: null as { name: string; text: string } | null,
+    /** The file `pick_import` last returned, until it is confirmed. */
+    pending: null as { relativePath: string; hash: string; text: string } | null,
   };
 
   const every = () => [doc, ...Object.values(state.docs)];
@@ -298,6 +306,42 @@ export function fakeBackend(doc: OpenedDocument) {
           throw { kind: "conflict", message: "the comments changed since the preview" };
         if (!state.recorded.includes(built.export_id)) state.recorded.push(built.export_id);
         return { id: built.export_id, format: "prompt" };
+      }
+      case "save_package": {
+        const built = buildExport(a as never);
+        if (built.export_id !== a.exportId)
+          throw { kind: "conflict", message: "the comments changed since the preview" };
+        if (!state.savePackage) return null;
+        state.packages.push(built.export_id);
+        return { id: built.export_id, format: "package" };
+      }
+      case "pick_import": {
+        if (!state.importPick) {
+          state.pending = null;
+          return null;
+        }
+        const { name, text } = state.importPick;
+        const hash = `${text.length}`.padStart(64, "9");
+        state.pending = { relativePath: a.relativePath, hash, text };
+        return {
+          name,
+          bytes: text.length,
+          hash,
+          same_as_active: text === activeDoc().source,
+        };
+      }
+      case "confirm_import": {
+        const p = state.pending;
+        if (!p || p.relativePath !== a.relativePath || p.hash !== a.candidateHash)
+          throw { kind: "invalid", message: "no file is waiting to be imported" };
+        const cur = activeDoc();
+        if (cur.source_hash !== a.expectedHash)
+          throw { kind: "conflict", message: "the file changed on disk since it was opened" };
+        importVersion(cur.document_id, p.text);
+        state.pending = null;
+        const next = fileOf(cur).snapshots[fileOf(cur).active];
+        state.docs[state.active] = next;
+        return next;
       }
       case "resolve_selection":
         return state.resolve;

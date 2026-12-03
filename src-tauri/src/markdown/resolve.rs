@@ -20,6 +20,8 @@ struct Block {
     chars: Vec<char>,
     spans: Vec<(usize, usize)>,
     heading_path: Vec<String>,
+    /// A paragraph or heading, which a multi-block quote may cross. Table cells and code blocks may not (F4 spec D25).
+    joinable: bool,
 }
 
 impl Block {
@@ -124,14 +126,20 @@ fn blocks(source: &str) -> Vec<Block> {
             chars: vec![],
             spans: vec![],
             heading_path: vec![],
+            joinable: false,
         };
         match &data.value {
             NodeValue::Heading(h) => {
                 collect_inline(node, &src, &mut block);
                 path.truncate(usize::from(h.level).saturating_sub(1));
                 path.push(block.chars.iter().collect());
+                block.joinable = true;
             }
-            NodeValue::Paragraph | NodeValue::TableCell => collect_inline(node, &src, &mut block),
+            NodeValue::Paragraph => {
+                collect_inline(node, &src, &mut block);
+                block.joinable = true;
+            }
+            NodeValue::TableCell => collect_inline(node, &src, &mut block),
             NodeValue::CodeBlock(c) => code_block(&c.literal, data.sourcepos, &src, &mut block),
             _ => continue,
         }
@@ -139,6 +147,72 @@ fn blocks(source: &str) -> Vec<Block> {
         out.push(block);
     }
     out
+}
+
+/// The most blocks and characters one quote may cover (F4 spec D25). Beyond them the quote is refused as not found.
+pub const MAX_QUOTE_BLOCKS: usize = 20;
+pub const MAX_QUOTE_CHARS: usize = 10_000;
+
+/// Matches of a quote that crosses blocks (F4 spec D24, D26). Consecutive paragraphs and headings are read as one run
+/// of text with a `\n` between blocks. A match must start and end on real characters, never on a block boundary,
+/// and the prefix and suffix apply to the first and last block. Table cells and code blocks end a run.
+fn multi_block_hits<'a>(
+    all: &'a [Block],
+    sel: &[char],
+    pre: &[char],
+    suf: &[char],
+) -> Vec<(SourceRange, &'a [String])> {
+    struct At {
+        c: char,
+        span: Option<(usize, usize)>,
+        block: usize,
+        offset: usize,
+    }
+    let mut hits = Vec::new();
+    for run in all.split(|b| !b.joinable) {
+        if run.len() < 2 {
+            continue;
+        }
+        let mut stream: Vec<At> = Vec::new();
+        for (bi, b) in run.iter().enumerate() {
+            if bi > 0 {
+                stream.push(At {
+                    c: '\n',
+                    span: None,
+                    block: bi,
+                    offset: 0,
+                });
+            }
+            stream.extend(b.chars.iter().enumerate().map(|(i, &c)| At {
+                c,
+                span: Some(b.spans[i]),
+                block: bi,
+                offset: i,
+            }));
+        }
+        for i in 0..stream.len().saturating_sub(sel.len() - 1) {
+            let end = i + sel.len() - 1;
+            let (first, last) = (&stream[i], &stream[end]);
+            let (Some(a), Some(z)) = (first.span, last.span) else {
+                continue;
+            };
+            if first.block == last.block
+                || !stream[i..=end].iter().zip(sel).all(|(x, &c)| x.c == c)
+                || !run[first.block].chars[..first.offset].ends_with(pre)
+                || !run[last.block].chars[last.offset + 1..].starts_with(suf)
+            {
+                continue;
+            }
+            hits.push((
+                SourceRange {
+                    start: a.0 as u64,
+                    end: z.1 as u64,
+                },
+                run[first.block].heading_path.as_slice(),
+            ));
+        }
+    }
+    hits
 }
 
 /// Finds where the user's rendered-text selection lives in the source. `prefix` and `suffix` are the rendered text
@@ -165,6 +239,15 @@ pub fn resolve_anchor(source: &str, selected: &str, prefix: &str, suffix: &str) 
                     hits.push((range, &b.heading_path));
                 }
             }
+        }
+    }
+    if sel.contains(&'\n') {
+        // A quote that crosses blocks. Past the limits it is refused: reported as not found, never trimmed.
+        let blocks = sel.iter().filter(|&&c| c == '\n').count() + 1;
+        if blocks > MAX_QUOTE_BLOCKS || sel.len() > MAX_QUOTE_CHARS {
+            hits.clear();
+        } else {
+            hits.extend(multi_block_hits(&all, &sel, &pre, &suf));
         }
     }
     let heading_path = hits

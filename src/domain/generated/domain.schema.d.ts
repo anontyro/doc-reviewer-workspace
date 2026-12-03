@@ -69,7 +69,8 @@ export interface Annotation {
 export interface Anchor {
   confidence: AnchorConfidence;
   /**
-   * The exact selected passage, verbatim.
+   * The exact selected passage, verbatim. A passage that crosses blocks holds the text of each block joined by one
+   * `\n`; an older, single-block one never contains a newline (F4 spec D24).
    */
   exact: string;
   heading_path: string[];

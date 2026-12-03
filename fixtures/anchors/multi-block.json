@@ -1,0 +1,169 @@
+{
+  "_doc": "Quotes that cross blocks (F4 spec D24 to D26). 'exact' joins the selected text of each block with one newline. 'source_text' is the source slice from the first to the last matched character, written by hand. Table cells and code blocks cannot be part of a quote, a quote cannot start or end on a block boundary, and context applies to the first and last block.",
+  "cases": [
+    {
+      "id": "three-list-items",
+      "exact": "one\nBravo two\nCharlie",
+      "prefix": "Alpha ",
+      "suffix": " three",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "source_text": "one\n- Bravo two\n- Charlie",
+        "heading_path": [
+          "Plan",
+          "Steps"
+        ]
+      }
+    },
+    {
+      "id": "two-paragraphs",
+      "exact": "paragraph here.\nSecond paragraph",
+      "prefix": "First ",
+      "suffix": " here.",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "source_text": "paragraph here.\n\nSecond paragraph",
+        "heading_path": [
+          "Plan",
+          "Steps"
+        ]
+      }
+    },
+    {
+      "id": "heading-and-paragraph",
+      "exact": "Steps\nAlpha one",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "source_text": "Steps\n\n- Alpha one",
+        "heading_path": [
+          "Plan",
+          "Steps"
+        ]
+      }
+    },
+    {
+      "id": "nested-list-items",
+      "exact": "nest a\nnest b\nnest c",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "source_text": "nest a\n  - nest b\n- nest c",
+        "heading_path": [
+          "Repeat"
+        ]
+      }
+    },
+    {
+      "id": "whole-blocks-no-context",
+      "exact": "First paragraph here.\nSecond paragraph here.",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "resolved",
+        "candidates": 1,
+        "source_text": "First paragraph here.\n\nSecond paragraph here.",
+        "heading_path": [
+          "Plan",
+          "Steps"
+        ]
+      }
+    },
+    {
+      "id": "same-two-blocks-twice",
+      "exact": "Same line one.\nSame line two.",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "ambiguous",
+        "candidates": 2
+      }
+    },
+    {
+      "id": "not-found",
+      "exact": "First paragraph here.\nThird paragraph",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "orphaned",
+        "candidates": 0
+      }
+    },
+    {
+      "id": "wrong-prefix-on-first-block",
+      "exact": "paragraph here.\nSecond paragraph",
+      "prefix": "Other ",
+      "suffix": " here.",
+      "expected": {
+        "confidence": "orphaned",
+        "candidates": 0
+      }
+    },
+    {
+      "id": "wrong-suffix-on-last-block",
+      "exact": "paragraph here.\nSecond paragraph",
+      "prefix": "First ",
+      "suffix": " there.",
+      "expected": {
+        "confidence": "orphaned",
+        "candidates": 0
+      }
+    },
+    {
+      "id": "starts-on-a-block-boundary",
+      "exact": "\nSecond paragraph here.",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "orphaned",
+        "candidates": 0
+      }
+    },
+    {
+      "id": "ends-on-a-block-boundary",
+      "exact": "First paragraph here.\n",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "orphaned",
+        "candidates": 0
+      }
+    },
+    {
+      "id": "into-a-table-cell",
+      "exact": "Same line two.\nCol A",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "orphaned",
+        "candidates": 0
+      }
+    },
+    {
+      "id": "out-of-a-table-cell",
+      "exact": "cell two\ncode line one",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "orphaned",
+        "candidates": 0
+      }
+    },
+    {
+      "id": "across-a-code-block",
+      "exact": "code line one\ncode line two\nLast paragraph before.",
+      "prefix": "",
+      "suffix": "",
+      "expected": {
+        "confidence": "orphaned",
+        "candidates": 0
+      }
+    }
+  ]
+}

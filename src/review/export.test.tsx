@@ -320,4 +320,41 @@ describe("export panel in a project", () => {
     expect(panel().querySelector("[role=alert]")?.textContent).toBe("choose at least one document");
     expect(shown()).toBe("");
   });
+
+  it("saves a package of exactly the previewed export, and says so", async () => {
+    await mountProject();
+    await tick("Whole project");
+    const id = shown()!.match(/Export: (exp_\w+)/)![1];
+    await click("Save package");
+    expect(called("save_package")[0].args).toMatchObject({ scope: "project", exportId: id });
+    expect(backend.state.packages).toEqual([id]);
+    expect(panel().textContent).toContain("Package saved");
+  });
+
+  it("says nothing when the save dialog is cancelled", async () => {
+    await mountProject();
+    backend.state.savePackage = false;
+    await click("Save package");
+    expect(called("save_package")).toHaveLength(1);
+    expect(panel().textContent).not.toContain("Package saved");
+    expect(panel().querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("shows why a package could not be saved", async () => {
+    await mountProject((h) => (cmd, args) => {
+      if (cmd === "save_package") throw { kind: "io", message: "the package failed its check" };
+      return h(cmd, args);
+    });
+    await click("Save package");
+    expect(panel().querySelector("[role=alert]")?.textContent).toBe(
+      "Could not save the package: the package failed its check",
+    );
+    expect(panel().textContent).not.toContain("Package saved");
+  });
+
+  it("has no Save package for a Quick Open file", async () => {
+    await mount();
+    await click("Export feedback");
+    expect(panel().textContent).not.toContain("Save package");
+  });
 });

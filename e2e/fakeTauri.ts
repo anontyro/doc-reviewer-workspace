@@ -176,6 +176,10 @@ export async function installFakeTauri(
       const calls: { cmd: string; args: unknown }[] = [];
       w.__calls = calls;
       w.__recorded = [] as string[]; // the ids of the exports recorded
+      w.__packages = [] as string[]; // the ids of the packages saved
+      w.__saveDialog = true; // false: the save dialog is cancelled
+      w.__importPick = null; // { name, text }: the file the import dialog picks
+      let pending: { relativePath: string; hash: string; text: string } | null = null;
       w.__externalEdit = () => (hashes[active] = "e".repeat(64));
       w.__deleteFile = () => gone.add(active);
       w.__setDraft = (name: string, text: string, base: string) =>
@@ -358,6 +362,47 @@ export async function installFakeTauri(
               throw { kind: "conflict", message: "the comments changed since the preview" };
             (w.__recorded as string[]).push(export_id);
             return { id: export_id, format: "prompt" };
+          }
+          if (cmd === "save_package") {
+            const preview = (await (
+              w.__TAURI_INTERNALS__ as {
+                invoke: (c: string, a: unknown) => Promise<{ export_id: string }>;
+              }
+            ).invoke("preview_export", args)) as { export_id: string };
+            if (preview.export_id !== (args as unknown as { exportId: string }).exportId)
+              throw { kind: "conflict", message: "the comments changed since the preview" };
+            if (!w.__saveDialog) return null;
+            (w.__packages as string[]).push(preview.export_id);
+            return { id: preview.export_id, format: "package" };
+          }
+          if (cmd === "pick_import") {
+            const pick = w.__importPick as { name: string; text: string } | null;
+            if (!pick) {
+              pending = null;
+              return null;
+            }
+            const h = `${pick.text.length}`.padStart(64, "9");
+            pending = { relativePath: args.relativePath, hash: h, text: pick.text };
+            return {
+              name: pick.name,
+              bytes: pick.text.length,
+              hash: h,
+              same_as_active: pick.text === sources[active],
+            };
+          }
+          if (cmd === "confirm_import") {
+            if (
+              !pending ||
+              pending.relativePath !== args.relativePath ||
+              pending.hash !== args.candidateHash
+            )
+              throw { kind: "invalid", message: "no file is waiting to be imported" };
+            if (args.expectedHash !== hash(active))
+              throw { kind: "conflict", message: "the file changed on disk since it was opened" };
+            (w.__importVersion as (n: string, t: string) => void)(active, pending.text);
+            pending = null;
+            loaded[active] = hash(active);
+            return opened(active);
           }
           if (cmd === "resolve_selection") return resolve(args as never);
           if (cmd === "list_annotations") return comments[active] ?? [];

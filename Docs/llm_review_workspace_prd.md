@@ -217,6 +217,8 @@ Priority vocabulary: **P0** = release-blocking for named milestone; **P1** = des
 
 **Markdown:** Logical document ID, immutable document-version ID, AST/heading path when available, exact selected text, prefix and suffix context, source range as derived helper, internal ID, hash of source snapshot. Line numbers are generated against the exact exported version; never sole identity.
 
+**Revision note (2026-12-03, F4 decision 0009):** a Markdown anchor may cover several consecutive paragraphs, headings and list items. Its exact text is the selected text of each block joined by one newline, with context taken from the first and last block. It still has exactly one match or it is flagged, and a quote across a table cell or code block, over 20 blocks or over 10,000 characters is refused.
+
 **PDF:** PDF source version/hash, page index/number, selected text, text-layer offsets/rectangles where available, surrounding context. Warn if extraction lacks confidence; never manufacture a precise quote.
 
 **Anchor states:** `resolved`, `ambiguous`, `orphaned` as recommended values. When ambiguous, export must disclose uncertainty and preserve contextual evidence rather than make a false certainty claim.

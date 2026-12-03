@@ -6,6 +6,7 @@ import {
   type VersionRow,
   type VersionView,
 } from "../api";
+import ImportVersion from "./ImportVersion";
 import { useVersions } from "./useVersions";
 
 const ORIGIN: Record<VersionRow["origin"], string> = {
@@ -27,10 +28,18 @@ const roundNumber = (rounds: { id: string }[], id: string) =>
  */
 export default function History({
   doc,
+  relativePath,
+  dirty,
   viewed,
   onView,
+  onImported,
 }: {
   doc: OpenedDocument | null;
+  /** The open document's file name in its project. Null for Quick Open, which has no versions. */
+  relativePath: string | null;
+  /** The open tab has unsaved text, so an import must wait. */
+  dirty: boolean;
+  onImported: () => void;
   viewed: VersionView | null;
   onView: (v: VersionView) => void;
 }) {
@@ -62,6 +71,14 @@ export default function History({
   return (
     <section aria-label="History" className="history">
       <h2>History</h2>
+      {relativePath && (
+        <ImportVersion
+          doc={doc}
+          relativePath={relativePath}
+          dirty={dirty}
+          onImported={onImported}
+        />
+      )}
       {(error ?? failed) && <p role="alert">{error ?? failed}</p>}
       {view?.working_differs && (
         <p role="status">

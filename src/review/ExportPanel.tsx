@@ -4,6 +4,7 @@ import {
   message,
   previewExport,
   recordExport,
+  savePackage,
   type Exclusion,
   type ExportPreview,
   type ExportScope,
@@ -31,6 +32,7 @@ export default function ExportPanel({
   const [preview, setPreview] = useState<ExportPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   // Nothing to preview until at least one document is chosen.
   const idle = !!project && scope === "selected" && chosen.length === 0;
@@ -48,6 +50,7 @@ export default function ExportPanel({
         setPreview(p);
         setError(null);
         setCopied(false);
+        setSaved(false);
       },
       (e: unknown) => {
         if (stale) return;
@@ -79,6 +82,24 @@ export default function ExportPanel({
     }
   };
 
+  /** Saves the previewed export as a package. A cancelled dialog says nothing. */
+  const pack = async () => {
+    if (!preview) return;
+    try {
+      const record = await savePackage(
+        scope,
+        scope === "selected" ? chosen : [],
+        excluded,
+        preview.export_id,
+      );
+      setSaved(record !== null);
+      setError(null);
+    } catch (e) {
+      setSaved(false);
+      setError(`Could not save the package: ${message(e)}`);
+    }
+  };
+
   return (
     <section className="export-panel" aria-label="Export feedback">
       <button type="button" onClick={() => setOpen(!open)}>
@@ -105,6 +126,15 @@ export default function ExportPanel({
             Copy
           </button>
           {copied && <span role="status"> Copied</span>}
+          {project && (
+            <>
+              {" "}
+              <button type="button" disabled={text === null} onClick={() => void pack()}>
+                Save package
+              </button>
+              {saved && <span role="status"> Package saved</span>}
+            </>
+          )}
         </>
       )}
     </section>

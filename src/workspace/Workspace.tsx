@@ -526,6 +526,9 @@ export default function Workspace({ project, quickDoc, onHome }: Props) {
           {panel === "history" && (
             <History
               doc={isProject ? (current?.doc ?? null) : null}
+              relativePath={isProject ? (current?.path ?? null) : null}
+              dirty={key in edits}
+              onImported={() => current?.path != null && void activate(current.path)}
               viewed={old}
               onView={(view) => current && setViewing({ n: current.n, view })}
             />

@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import ImportVersion from "./ImportVersion";
 import type { AnnotationView, OpenedDocument, ProjectView } from "../api";
 import { fakeBackend } from "../review/fakeBackend";
 import Workspace from "./Workspace";
@@ -257,5 +258,133 @@ describe("History panel", () => {
     await history();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("index.json is unreadable");
     expect(rows()).toEqual([]);
+  });
+});
+
+const REVISED = "# Plan\n\nAlpha gamma, revised.\n";
+
+describe("Import as new version", () => {
+  const pickFile = (text = REVISED) => (backend.state.importPick = { name: "revised.md", text });
+  const dialog = () => host.querySelector('[role="alertdialog"]');
+
+  it("does nothing when the file dialog is cancelled", async () => {
+    await mount();
+    await history();
+    backend.state.importPick = null;
+    await click(button("Import as new version"));
+    expect(called("pick_import")).toHaveLength(1);
+    expect(dialog()).toBeNull();
+    expect(called("confirm_import")).toHaveLength(0);
+  });
+
+  it("asks first, names the file and the document, and defaults to Cancel", async () => {
+    await mount();
+    await history();
+    pickFile();
+    await click(button("Import as new version"));
+    expect(dialog()!.textContent).toContain("revised.md");
+    expect(dialog()!.textContent).toContain("plan.md");
+    expect(dialog()!.textContent).toContain("stays in History");
+    expect(dialog()!.textContent).toContain("backed up");
+    expect(document.activeElement?.textContent).toBe("Cancel");
+    expect(called("confirm_import")).toHaveLength(0);
+
+    await click(button("Cancel"));
+    expect(dialog()).toBeNull();
+    expect(called("confirm_import")).toHaveLength(0);
+  });
+
+  it("imports on the second press, reloads the document and shows the new version and round", async () => {
+    await mount();
+    backend.state.views = [comment("rev_0001", "Alpha beta.", "first round note")];
+    await history();
+    pickFile();
+    await click(button("Import as new version"));
+    const opened = called("open_project_document").length;
+    await click(button("Yes, import it"));
+
+    expect(called("confirm_import")).toHaveLength(1);
+    expect(called("confirm_import")[0].args).toMatchObject({
+      relativePath: "plan.md",
+      expectedHash: plan.source_hash,
+    });
+    expect(called("open_project_document").length).toBe(opened + 1); // the tab reloads
+    expect(host.querySelector("article h1, article p")?.textContent).toContain("revised");
+    expect(rows()).toEqual([
+      "Version 2 · Imported · 2026-12-03 · Round 2 · 0 comments · Current",
+      "Version 1 · Added · 2026-12-03 · Round 1 · 1 comment",
+    ]);
+    // The old version still opens, with the comment made on it.
+    await click(button(/^Version 1/));
+    expect(host.querySelector(".history-comments")?.textContent).toContain("first round note");
+  });
+
+  it("drops the confirmation when a second pick is cancelled, because Rust no longer holds the first", async () => {
+    await mount();
+    await history();
+    pickFile();
+    await click(button("Import as new version"));
+    expect(dialog()).not.toBeNull();
+    backend.state.importPick = null;
+    await click(button("Import as new version"));
+    expect(dialog()).toBeNull();
+  });
+
+  it("says so when the file is the same as the current version, and asks nothing", async () => {
+    await mount();
+    await history();
+    pickFile(plan.source);
+    await click(button("Import as new version"));
+    expect(host.textContent).toContain("same as the current version");
+    expect(dialog()).toBeNull();
+    expect(called("confirm_import")).toHaveLength(0);
+  });
+
+  it("shows a refused import and leaves the tab and the history as they were", async () => {
+    await mount();
+    await history();
+    const before = rows();
+    const opened = called("open_project_document").length;
+    pickFile();
+    mockIPC((cmd, args) => {
+      if (cmd === "confirm_import")
+        throw { kind: "conflict", message: "the file changed on disk since it was opened" };
+      return backend.handler(cmd, args);
+    });
+    await click(button("Import as new version"));
+    await click(button("Yes, import it"));
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      "the file changed on disk since it was opened",
+    );
+    expect(rows()).toEqual(before);
+    expect(called("open_project_document")).toHaveLength(opened);
+    expect(host.querySelector("article h1")?.textContent).toBe("Plan");
+  });
+
+  it("shows the error for a file that cannot be read, with no confirmation", async () => {
+    await mount();
+    await history();
+    pickFile();
+    mockIPC((cmd, args) => {
+      if (cmd === "pick_import") throw { kind: "not_utf8", message: "file is not UTF-8 text" };
+      return backend.handler(cmd, args);
+    });
+    await click(button("Import as new version"));
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("file is not UTF-8 text");
+    expect(dialog()).toBeNull();
+  });
+
+  it("waits for unsaved text to be saved or discarded", async () => {
+    mockIPC(() => null);
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () =>
+      root!.render(
+        <ImportVersion doc={plan} relativePath="plan.md" dirty={true} onImported={() => {}} />,
+      ),
+    );
+    expect((button("Import as new version") as HTMLButtonElement).disabled).toBe(true);
+    expect(host.textContent).toContain("Save or discard your unsaved edits to plan.md first.");
   });
 });

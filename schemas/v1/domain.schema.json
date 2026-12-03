@@ -55,7 +55,7 @@
           "$ref": "#/$defs/AnchorConfidence"
         },
         "exact": {
-          "description": "The exact selected passage, verbatim.",
+          "description": "The exact selected passage, verbatim. A passage that crosses blocks holds the text of each block joined by one\n`\\n`; an older, single-block one never contains a newline (F4 spec D24).",
           "type": "string"
         },
         "heading_path": {

@@ -223,5 +223,33 @@ export const recordExport = (
   exportId: string,
 ) => call<ExportSnapshot>("record_export", { scope, documentIds, excluded, exportId });
 
+/**
+ * Saves the previewed export as a zip package, where the user chooses in a native dialog (F4 spec D18). Null means the
+ * dialog was cancelled and nothing was written.
+ */
+export const savePackage = (
+  scope: ExportScope,
+  documentIds: string[],
+  excluded: Exclusion[],
+  exportId: string,
+) => call<ExportSnapshot | null>("save_package", { scope, documentIds, excluded, exportId });
+
+/** A file the user picked to import as a new version. Rust keeps the file. The web never sees its path. */
+export interface ImportCandidate {
+  name: string;
+  bytes: number;
+  hash: string;
+  /** The file is the bytes of the current version, so importing it would change nothing. */
+  same_as_active: boolean;
+}
+
+/** Null means the dialog was cancelled. A new pick replaces the one before (F4 spec D19). */
+export const pickImport = (relativePath: string) =>
+  call<ImportCandidate | null>("pick_import", { relativePath });
+
+/** `expectedHash` is the hash of the text the user is looking at, so a file that changed since is refused. */
+export const confirmImport = (relativePath: string, candidateHash: string, expectedHash: string) =>
+  call<OpenedDocument>("confirm_import", { relativePath, candidateHash, expectedHash });
+
 /** The exact feedback prompt for the open document: what the export panel shows and copies (F2 spec D25). */
 export const generateFeedback = () => call<string>("generate_feedback");
