@@ -64,3 +64,15 @@
   font-family: ui-monospace, monospace;
   margin: 0.5rem 0;
 }
+
+.export-panel fieldset {
+  margin: 0.5rem 0;
+}
+
+.export-panel label {
+  display: block;
+}
+
+.export-warnings {
+  padding-left: 1.25rem;
+}

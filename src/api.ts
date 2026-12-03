@@ -3,6 +3,7 @@ import type {
   Annotation,
   DocumentVersion,
   DraftFile,
+  ExportSnapshot,
   ReviewRound,
 } from "./domain/generated/domain.schema";
 
@@ -73,7 +74,7 @@ export interface ProjectView {
   id: string;
   name: string;
   root_path: string;
-  documents: { relative_path: string; name: string }[];
+  documents: { document_id: string; relative_path: string; name: string }[];
 }
 
 /** One project in the library. `missing` means its folder is not where it was (F3 spec D4). */
@@ -172,6 +173,55 @@ export const listVersions = (documentId: string) =>
   call<VersionsView>("list_versions", { documentId });
 export const readVersion = (documentId: string, versionId: string) =>
   call<VersionView>("read_version", { documentId, versionId });
+
+export type ExportScope = "document" | "selected" | "project";
+
+/** A comment the user left out of this export only. Ids repeat between documents, so the document is named. */
+export interface Exclusion {
+  document_id: string;
+  annotation_id: string;
+}
+
+/** An open comment an export could include. Left-out ones are listed too, so they can be put back. */
+export interface ExportCandidate {
+  annotation_id: string;
+  quote: string;
+  text: string;
+  included: boolean;
+}
+
+export interface PreviewDocument {
+  document_id: string;
+  name: string;
+  version_number: number;
+  comments: number;
+  candidates: ExportCandidate[];
+  warnings: string[];
+}
+
+/** What the export panel shows (F4 spec D13). `prompt` is exactly what Copy puts on the clipboard. */
+export interface ExportPreview {
+  export_id: string;
+  prompt: string;
+  documents: PreviewDocument[];
+  action_count: number;
+  warnings: string[];
+  bytes: number;
+  /** characters / 4, rounded up. A rough guide, not a count from any model. */
+  token_estimate: number;
+}
+
+/** Project documents only. `documentIds` matter for scope `selected`. */
+export const previewExport = (scope: ExportScope, documentIds: string[], excluded: Exclusion[]) =>
+  call<ExportPreview>("preview_export", { scope, documentIds, excluded });
+
+/** Records the export just copied (F4 spec D14). `exportId` is the one the preview showed. */
+export const recordExport = (
+  scope: ExportScope,
+  documentIds: string[],
+  excluded: Exclusion[],
+  exportId: string,
+) => call<ExportSnapshot>("record_export", { scope, documentIds, excluded, exportId });
 
 /** The exact feedback prompt for the open document: what the export panel shows and copies (F2 spec D25). */
 export const generateFeedback = () => call<string>("generate_feedback");

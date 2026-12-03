@@ -210,6 +210,13 @@ fn an_excluded_comment_is_not_exported_and_stays_saved() {
     assert!(built.preview.prompt.contains("keep me") && !built.preview.prompt.contains("drop me"));
     assert_eq!(built.preview.action_count, 1);
     assert_eq!(built.annotation_ids, [keep]);
+    // The left-out comment is still listed, marked out, so the user can put it back.
+    let listed: Vec<_> = built.preview.documents[0]
+        .candidates
+        .iter()
+        .map(|c| (c.text.as_str(), c.included))
+        .collect();
+    assert_eq!(listed, [("keep me", true), ("drop me", false)]);
     // Still there for the next export: nothing was stored on the comment.
     assert!(w.whole().preview.prompt.contains("drop me"));
 }
@@ -431,7 +438,7 @@ fn recording_writes_the_record_once_and_a_second_copy_keeps_the_first() {
     let id = built.preview.export_id.clone();
     let first = w
         .run(ExportScope::Project, &[], None, &[], |p, r| {
-            export::record(p, &w.store, r, &id, T2)
+            export::record(p, &w.store, r, &id, ExportFormat::Prompt, None, T2)
         })
         .unwrap();
     assert_eq!(first.id, id);
@@ -452,7 +459,7 @@ fn recording_writes_the_record_once_and_a_second_copy_keeps_the_first() {
     // Copying the same state later keeps the record and its first `created_at`.
     let again = w
         .run(ExportScope::Project, &[], None, &[], |p, r| {
-            export::record(p, &w.store, r, &id, T3)
+            export::record(p, &w.store, r, &id, ExportFormat::Prompt, None, T3)
         })
         .unwrap();
     assert_eq!(again.created_at, T2);
@@ -468,7 +475,7 @@ fn a_record_for_a_stale_preview_is_refused_and_writes_nothing() {
     w.comment("a.md", "Delta epsilon.", "added after the preview");
     let e = w
         .run(ExportScope::Project, &[], None, &[], |p, r| {
-            export::record(p, &w.store, r, &id, T2)
+            export::record(p, &w.store, r, &id, ExportFormat::Prompt, None, T2)
         })
         .unwrap_err();
     assert_eq!(e.kind, ErrorKind::Conflict);
@@ -483,7 +490,7 @@ fn a_record_that_cannot_be_written_fails_io_and_leaves_no_partial_file() {
     fs::write(w.exports_dir(), b"in the way").unwrap();
     let e = w
         .run(ExportScope::Project, &[], None, &[], |p, r| {
-            export::record(p, &w.store, r, &id, T2)
+            export::record(p, &w.store, r, &id, ExportFormat::Prompt, None, T2)
         })
         .unwrap_err();
     assert_eq!(e.kind, ErrorKind::Io);

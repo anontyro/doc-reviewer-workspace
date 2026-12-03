@@ -32,8 +32,16 @@ export interface ExportManifest {
   created_at: string;
   documents: ManifestDocument[];
   export_id: ExportId;
+  /**
+   * True when documents of the project were left out.
+   */
+  partial?: boolean;
   project_id: ProjectId;
   schema_version: string;
+  /**
+   * Absent in a manifest written before F4 added it, which meant the whole project.
+   */
+  scope?: "document" | "selected" | "project";
 }
 export interface ManifestDocument {
   annotations: ManifestAnnotation[];

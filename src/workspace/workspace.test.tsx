@@ -26,9 +26,13 @@ const project: ProjectView = {
   name: "Alpha",
   root_path: "/p",
   documents: [
-    { relative_path: "plan.md", name: "plan.md" },
-    { relative_path: "notes.md", name: "notes.md" },
-    { relative_path: ".plan.md.tmp-123", name: ".plan.md.tmp-123" },
+    { document_id: "doc_planmd0000000000", relative_path: "plan.md", name: "plan.md" },
+    { document_id: "doc_notesmd000000000", relative_path: "notes.md", name: "notes.md" },
+    {
+      document_id: "doc_planmdtmp1230000",
+      relative_path: ".plan.md.tmp-123",
+      name: ".plan.md.tmp-123",
+    },
   ],
 };
 
@@ -94,7 +98,10 @@ describe("Workspace explorer", () => {
     await mount();
     backend.state.pick = {
       ...project,
-      documents: [...project.documents, { relative_path: "new.md", name: "new.md" }],
+      documents: [
+        ...project.documents,
+        { document_id: "doc_newmd00000000000", relative_path: "new.md", name: "new.md" },
+      ],
     };
     await click(named("button", "Add document"));
     expect(explorer("new.md")).toBeTruthy();

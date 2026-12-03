@@ -48,12 +48,28 @@ pub struct ManifestDocument {
     pub annotations: Vec<ManifestAnnotation>,
 }
 
+/// What the export covered (F4 spec D10, D15).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ManifestScope {
+    Document,
+    Selected,
+    #[default]
+    Project,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ExportManifest {
     pub schema_version: String,
     pub export_id: ExportId,
     pub project_id: ProjectId,
     pub created_at: String,
+    /// Absent in a manifest written before F4 added it, which meant the whole project.
+    #[serde(default)]
+    pub scope: ManifestScope,
+    /// True when documents of the project were left out.
+    #[serde(default)]
+    pub partial: bool,
     pub documents: Vec<ManifestDocument>,
 }
 
@@ -71,6 +87,8 @@ mod tests {
             "export_id": "exp_001",
             "project_id": "proj_001",
             "created_at": "2026-11-06T00:00:00Z",
+            "scope": "project",
+            "partial": false,
             "documents": [{
                 "document_id": "doc_001",
                 "version_id": "ver_002",

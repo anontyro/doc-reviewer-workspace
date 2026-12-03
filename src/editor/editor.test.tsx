@@ -34,8 +34,8 @@ const project: ProjectView = {
   name: "Alpha",
   root_path: "/p",
   documents: [
-    { relative_path: "plan.md", name: "plan.md" },
-    { relative_path: "notes.md", name: "notes.md" },
+    { document_id: "doc_planmd0000000000", relative_path: "plan.md", name: "plan.md" },
+    { document_id: "doc_notesmd000000000", relative_path: "notes.md", name: "notes.md" },
   ],
 };
 

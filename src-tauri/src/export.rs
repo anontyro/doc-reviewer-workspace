@@ -3,7 +3,8 @@ use crate::document::{
     open_in_project, project_document_id, sha256_hex, CommandError, ErrorKind, Scope,
 };
 use crate::domain::entities::{
-    AnnotationId, DocumentId, ExportFormat, ExportId, ExportSnapshot, ProjectId, VersionId,
+    AnnotationId, DocumentId, DocumentVersion, ExportFormat, ExportId, ExportSnapshot, ProjectId,
+    VersionId,
 };
 use crate::domain::schema_version::CURRENT_SCHEMA_VERSION;
 use crate::feedback::{comment_sections, open_sorted, warning_lines};
@@ -51,12 +52,22 @@ pub struct Request<'a> {
     pub excluded: &'a [Exclusion],
 }
 
+/// An open comment the export could include. Left-out ones are listed too, so the user can put them back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Candidate {
+    pub annotation_id: AnnotationId,
+    pub quote: String,
+    pub text: String,
+    pub included: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PreviewDocument {
     pub document_id: DocumentId,
     pub name: String,
     pub version_number: u32,
     pub comments: usize,
+    pub candidates: Vec<Candidate>,
     pub warnings: Vec<String>,
 }
 
@@ -73,9 +84,23 @@ pub struct ExportPreview {
     pub token_estimate: usize,
 }
 
-/// A preview with what the record needs.
+/// One included document as it went into the prompt.
+#[derive(Debug)]
+pub struct BuiltDoc {
+    pub relative_path: String,
+    pub version: DocumentVersion,
+    pub source: String,
+    /// The included open comments, in prompt order.
+    pub views: Vec<AnnotationView>,
+}
+
+/// A preview with what the record and the package need.
 #[derive(Debug)]
 pub struct Built {
+    pub scope: ExportScope,
+    /// False when the project has documents this export left out.
+    pub whole_project: bool,
+    pub documents: Vec<BuiltDoc>,
     pub preview: ExportPreview,
     pub version_refs: Vec<VersionId>,
     pub annotation_ids: Vec<AnnotationId>,
@@ -188,11 +213,14 @@ fn chosen<'a>(p: &'a ProjectRef, req: &Request) -> Result<Vec<&'a DocumentEntry>
 struct Gathered {
     id: DocumentId,
     name: String,
-    version_number: u32,
-    version_id: VersionId,
+    relative_path: String,
+    version: DocumentVersion,
     source_hash: String,
     source: String,
+    /// The comments that are in this export.
     views: Vec<AnnotationView>,
+    /// The open comments left out of it by the user.
+    left_out: Vec<AnnotationView>,
 }
 
 /// Pins the file if it moved since the active snapshot (D10), then reads its open round's comments.
@@ -217,25 +245,40 @@ fn gather(
         relative_path: rel.clone(),
     };
     let round = versions::open_round(&file)?.id.clone();
-    let views = store
+    let (left_out, views) = store
         .for_scope(&scope)
         .list_in(&doc, &round)?
         .into_iter()
-        .filter(|v| {
-            !excluded
+        .partition(|v| {
+            excluded
                 .iter()
                 .any(|x| x.document_id == doc.document_id && x.annotation_id == v.annotation.id)
-        })
-        .collect();
+        });
     Ok(Gathered {
         id: doc.document_id,
         name: entry.name.clone(),
-        version_number: version.version_number,
-        version_id: version.id,
+        relative_path: rel.clone(),
+        version,
         source_hash: doc.source_hash,
         source: doc.source,
         views,
+        left_out,
     })
+}
+
+/// Every open comment of a document in prompt order, then the left-out ones, each marked.
+fn candidates(included: &[AnnotationView], left_out: &[AnnotationView]) -> Vec<Candidate> {
+    let one = |v: &AnnotationView, included| Candidate {
+        annotation_id: v.annotation.id.clone(),
+        quote: v.annotation.anchor.exact.clone(),
+        text: v.annotation.text.clone(),
+        included,
+    };
+    open_sorted(included)
+        .into_iter()
+        .map(|v| one(v, true))
+        .chain(open_sorted(left_out).into_iter().map(|v| one(v, false)))
+        .collect()
 }
 
 /// Builds the preview of `req`. Pins a document whose file differs from its active snapshot, and writes nothing else.
@@ -253,7 +296,7 @@ pub fn preview(
         .iter()
         .map(|g| Section {
             name: &g.name,
-            version_number: g.version_number,
+            version_number: g.version.version_number,
             source_hash: &g.source_hash,
             source: &g.source,
             annotations: &g.views,
@@ -284,8 +327,9 @@ pub fn preview(
         documents.push(PreviewDocument {
             document_id: g.id.clone(),
             name: g.name.clone(),
-            version_number: g.version_number,
+            version_number: g.version.version_number,
             comments: open.len(),
+            candidates: candidates(&g.views, &g.left_out),
             warnings: own,
         });
     }
@@ -299,9 +343,31 @@ pub fn preview(
             token_estimate: prompt.chars().count().div_ceil(4),
             prompt,
         },
-        version_refs: gathered.iter().map(|g| g.version_id.clone()).collect(),
+        version_refs: gathered.iter().map(|g| g.version.id.clone()).collect(),
         annotation_ids,
+        scope: req.scope,
+        whole_project: gathered.len() == p.documents.len(),
+        documents: gathered
+            .into_iter()
+            .map(|g| BuiltDoc {
+                relative_path: g.relative_path,
+                version: g.version,
+                source: g.source,
+                views: open_sorted(&g.views).into_iter().cloned().collect(),
+            })
+            .collect(),
     })
+}
+
+/// When the export `id` was first recorded, if it was. A package uses it so saving the same export again gives the
+/// same bytes (D16).
+pub fn recorded_at(root: &Path, id: &ExportId) -> Result<Option<String>, CommandError> {
+    let path = root
+        .join(".review-workspace")
+        .join("exports")
+        .join(String::from(id.clone()))
+        .join("export.json");
+    Ok(read_versioned_json::<ExportSnapshot>(&path, "export record")?.map(|r| r.created_at))
 }
 
 /// Writes `<root>/.review-workspace/exports/<id>/export.json` for the export `expected` the user previewed (D14).
@@ -313,6 +379,8 @@ pub fn record(
     store: &Store,
     req: &Request,
     expected: &ExportId,
+    format: ExportFormat,
+    output: Option<String>,
     now: &str,
 ) -> Result<ExportSnapshot, CommandError> {
     let built = preview(p, store, req, now)?;
@@ -326,11 +394,11 @@ pub fn record(
         schema_version: CURRENT_SCHEMA_VERSION.to_string(),
         id: built.preview.export_id.clone(),
         created_at: now.to_string(),
-        format: ExportFormat::Prompt,
+        format,
         document_version_refs: built.version_refs,
         annotation_ids: built.annotation_ids,
         payload_hash: sha256_hex(built.preview.prompt.as_bytes()),
-        relative_output_path: None,
+        relative_output_path: output,
     };
     let dir = p
         .root

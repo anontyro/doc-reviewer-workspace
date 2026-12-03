@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { AnnotationView, OpenedDocument } from "../api";
 import ExportPanel from "../review/ExportPanel";
+import type { ProjectExport } from "../review/ExportScope";
 import FloatingMenu from "../review/FloatingMenu";
 import CommentPanel from "../review/CommentPanel";
 import { findRange, paintHighlights } from "../review/highlight";
@@ -60,8 +61,11 @@ export default function Reader({
   doc,
   sidebar,
   commentsLocked,
+  exportProject,
 }: {
   doc: OpenedDocument;
+  /** The project's documents, which turns on the export scope choice (F4 spec D10). Not set for Quick Open. */
+  exportProject?: ProjectExport;
   sidebar?: HTMLElement | null;
   /** Why commenting is off right now (unsaved edits), shown beside a disabled Comment button (F3 spec D22). */
   commentsLocked?: string;
@@ -92,7 +96,7 @@ export default function Reader({
       onDelete={(id) => void remove(id)}
     />
   );
-  const exporter = <ExportPanel refreshKey={views} />;
+  const exporter = <ExportPanel refreshKey={views} project={exportProject} />;
 
   return (
     <section>

@@ -491,6 +491,9 @@ export default function Workspace({ project, quickDoc, onHome }: Props) {
                 doc={current.doc}
                 sidebar={sidebar}
                 commentsLocked={edit ? SAVE_FIRST : undefined}
+                exportProject={
+                  isProject ? { documents: visible(documents), active: current.path } : undefined
+                }
               />
             </div>
           ) : (

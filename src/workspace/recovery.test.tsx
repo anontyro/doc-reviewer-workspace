@@ -31,7 +31,7 @@ const project: ProjectView = {
   id: "proj_0123456789abcdef",
   name: "Alpha",
   root_path: "/p",
-  documents: [{ relative_path: "plan.md", name: "plan.md" }],
+  documents: [{ document_id: "doc_planmd0000000000", relative_path: "plan.md", name: "plan.md" }],
 };
 const DISK = "d".repeat(64);
 const draft = (over: Partial<DraftFile> = {}): DraftFile => ({
@@ -377,8 +377,8 @@ describe("drafts belong to their document", () => {
   const two: ProjectView = {
     ...project,
     documents: [
-      { relative_path: "plan.md", name: "plan.md" },
-      { relative_path: "notes.md", name: "notes.md" },
+      { document_id: "doc_planmd0000000000", relative_path: "plan.md", name: "plan.md" },
+      { document_id: "doc_notesmd000000000", relative_path: "notes.md", name: "notes.md" },
     ],
   };
   const mountTwo = async () => {

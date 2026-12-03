@@ -175,6 +175,7 @@ export async function installFakeTauri(
       // Every command the app sends, so a test can check what was and was not called.
       const calls: { cmd: string; args: unknown }[] = [];
       w.__calls = calls;
+      w.__recorded = [] as string[]; // the ids of the exports recorded
       w.__externalEdit = () => (hashes[active] = "e".repeat(64));
       w.__deleteFile = () => gone.add(active);
       w.__setDraft = (name: string, text: string, base: string) =>
@@ -185,9 +186,13 @@ export async function installFakeTauri(
         name: i.name,
         root_path: i.root_path,
         documents: [
-          { relative_path: "plan.md", name: "plan.md" },
-          { relative_path: "notes.md", name: "notes.md" },
-          { relative_path: ".plan.md.tmp-1", name: ".plan.md.tmp-1" },
+          { document_id: docId("plan.md"), relative_path: "plan.md", name: "plan.md" },
+          { document_id: docId("notes.md"), relative_path: "notes.md", name: "notes.md" },
+          {
+            document_id: docId(".plan.md.tmp-1"),
+            relative_path: ".plan.md.tmp-1",
+            name: ".plan.md.tmp-1",
+          },
         ],
       });
       w.__TAURI_INTERNALS__ = {
@@ -289,6 +294,70 @@ export async function installFakeTauri(
                   ? (comments[active] ?? [])
                   : (f.history[round.id] ?? []),
             };
+          }
+          if (cmd === "preview_export" || cmd === "record_export") {
+            const a = args as unknown as {
+              scope: string;
+              documentIds: string[];
+              excluded: { document_id: string; annotation_id: string }[];
+              exportId?: string;
+            };
+            if (quick)
+              throw { kind: "invalid", message: "a Quick Open file has no project export" };
+            const all = ["plan.md", "notes.md"];
+            const names =
+              a.scope === "document"
+                ? [active]
+                : a.scope === "project"
+                  ? all
+                  : all.filter((n) => a.documentIds.includes(docId(n)));
+            if (names.length === 0)
+              throw { kind: "invalid", message: "choose at least one document to export" };
+            const documents = names.map((n) => {
+              const candidates = (comments[n] ?? []).map((v) => ({
+                annotation_id: v.annotation.id as string,
+                quote: (v.annotation.anchor as { exact: string }).exact,
+                text: v.annotation.text as string,
+                included: !a.excluded.some(
+                  (x) => x.document_id === docId(n) && x.annotation_id === v.annotation.id,
+                ),
+              }));
+              return {
+                document_id: docId(n),
+                name: n,
+                version_number: 1,
+                comments: candidates.filter((c) => c.included).length,
+                candidates,
+                warnings: [] as string[],
+              };
+            });
+            const body = documents
+              .map(
+                (d) =>
+                  `## ${d.name}\n` +
+                  d.candidates
+                    .filter((c) => c.included)
+                    .map((c) => `- ${c.text}`)
+                    .join("\n"),
+              )
+              .join("\n\n");
+            const sum = [...body].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 0xffffffffff, 7);
+            const export_id = `exp_${sum.toString(16).padStart(12, "0")}`;
+            const prompt = `# Review Instructions\nExport: ${export_id}\n\n${body}\n`;
+            if (cmd === "preview_export")
+              return {
+                export_id,
+                prompt,
+                documents,
+                action_count: documents.reduce((n, d) => n + d.comments, 0),
+                warnings: [],
+                bytes: prompt.length,
+                token_estimate: Math.ceil(prompt.length / 4),
+              };
+            if (export_id !== a.exportId)
+              throw { kind: "conflict", message: "the comments changed since the preview" };
+            (w.__recorded as string[]).push(export_id);
+            return { id: export_id, format: "prompt" };
           }
           if (cmd === "resolve_selection") return resolve(args as never);
           if (cmd === "list_annotations") return comments[active] ?? [];

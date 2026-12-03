@@ -4,6 +4,9 @@ import type {
   DocStatus,
   LibraryItem,
   OpenedDocument,
+  ExportPreview,
+  Exclusion,
+  ExportScope,
   ProjectView,
   ResolvedAnchor,
   VersionRow,
@@ -57,6 +60,8 @@ export function fakeBackend(doc: OpenedDocument) {
     versions: {} as Record<string, FakeVersions>,
     /** The file on disk differs from the active version. Set by a test. */
     workingDiffers: false,
+    /** The ids of the exports `record_export` was asked to record. */
+    recorded: [] as string[],
   };
 
   const every = () => [doc, ...Object.values(state.docs)];
@@ -139,6 +144,66 @@ export function fakeBackend(doc: OpenedDocument) {
     });
     f.active = id;
     f.snapshots[id] = { ...d, source, html: `<p>${source}</p>`, version_id: id, source_hash: hash };
+  };
+
+  /**
+   * What Rust's `preview_export` answers for the project documents in `state.docs`, with the comments each holds.
+   * The prompt is simple but depends on every comment, exclusion and document, as the real one does.
+   */
+  const buildExport = (a: {
+    scope: ExportScope;
+    documentIds?: string[];
+    excluded?: Exclusion[];
+  }): ExportPreview => {
+    const paths = Object.keys(state.docs);
+    const chosen =
+      a.scope === "document"
+        ? [state.active]
+        : a.scope === "project"
+          ? paths
+          : paths.filter((p) => a.documentIds?.includes(state.docs[p].document_id));
+    if (chosen.length === 0) throw { kind: "invalid", message: "choose at least one document" };
+    const documents = chosen.map((p) => {
+      const d = state.docs[p];
+      const own = p === state.active ? state.views : (state.parked[p] ?? []);
+      const candidates = own.map((v) => ({
+        annotation_id: v.annotation.id,
+        quote: v.annotation.anchor.exact,
+        text: v.annotation.text,
+        included: !a.excluded?.some(
+          (x) => x.document_id === d.document_id && x.annotation_id === v.annotation.id,
+        ),
+      }));
+      return {
+        document_id: d.document_id,
+        name: d.name,
+        version_number: 1,
+        comments: candidates.filter((c) => c.included).length,
+        candidates,
+        warnings: [] as string[],
+      };
+    });
+    const body = documents
+      .map(
+        (d) =>
+          `## ${d.name}\n${d.candidates
+            .filter((c) => c.included)
+            .map((c) => `- ${c.text}`)
+            .join("\n")}`,
+      )
+      .join("\n\n");
+    const sum = [...body].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 0xffffffffff, 7);
+    const export_id = `exp_${sum.toString(16).padStart(12, "0")}`;
+    const prompt = `# Review Instructions\nExport: ${export_id}\n\n${body}\n`;
+    return {
+      export_id,
+      prompt,
+      documents,
+      action_count: documents.reduce((n, d) => n + d.comments, 0),
+      warnings: [],
+      bytes: prompt.length,
+      token_estimate: Math.ceil(prompt.length / 4),
+    };
   };
 
   state.feedback = () => `# Review Instructions\n\n${state.views.length} comment(s)\n`;
@@ -224,6 +289,15 @@ export function fakeBackend(doc: OpenedDocument) {
           doc: f.snapshots[v.id] ?? d,
           annotations: round.id === openRound(f).id ? state.views : (f.history[round.id] ?? []),
         };
+      }
+      case "preview_export":
+        return buildExport(a as never);
+      case "record_export": {
+        const built = buildExport(a as never);
+        if (built.export_id !== a.exportId)
+          throw { kind: "conflict", message: "the comments changed since the preview" };
+        if (!state.recorded.includes(built.export_id)) state.recorded.push(built.export_id);
+        return { id: built.export_id, format: "prompt" };
       }
       case "resolve_selection":
         return state.resolve;

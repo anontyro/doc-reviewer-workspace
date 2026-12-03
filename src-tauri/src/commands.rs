@@ -5,12 +5,13 @@ use crate::document::{
 use crate::domain::entities::Annotation;
 use crate::domain::entities::DocumentVersion;
 use crate::domain::entities::{
-    DocumentId, ExportId, ExportSnapshot, ProjectId, ReviewRound, RoundId, VersionId,
+    DocumentId, ExportFormat, ExportId, ExportSnapshot, ProjectId, ReviewRound, RoundId, VersionId,
 };
 use crate::domain::project::DraftFile;
 use crate::export::{self, Exclusion, ExportPreview, ExportScope};
 use crate::feedback::{build_feedback, FeedbackInput};
 use crate::markdown::{resolve_anchor, ResolvedAnchor};
+use crate::package;
 use crate::project::backup::Backups;
 use crate::project::drafts::Drafts;
 use crate::project::service::clean_name;
@@ -479,6 +480,98 @@ pub fn record_export(
         scope,
         &document_ids,
         &excluded,
-        |p, r| export::record(p, &store, r, &export_id, &now_rfc3339()),
+        |p, r| {
+            export::record(
+                p,
+                &store,
+                r,
+                &export_id,
+                ExportFormat::Prompt,
+                None,
+                &now_rfc3339(),
+            )
+        },
+    )
+}
+
+/// Saves the previewed export as a review package, where the user chooses (F4 spec D18). The path comes from the
+/// native dialog only. A cancelled dialog writes nothing and returns `None`. Otherwise the package is built and
+/// checked, written, and then recorded.
+// Each argument is a field of the command the web sends, so they cannot be grouped.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn save_package(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    projects: State<'_, Projects>,
+    store: State<'_, Store>,
+    scope: ExportScope,
+    document_ids: Vec<DocumentId>,
+    excluded: Vec<Exclusion>,
+    export_id: ExportId,
+) -> Result<Option<ExportSnapshot>, CommandError> {
+    let (name, root) = with_export(
+        &state,
+        &projects,
+        scope,
+        &document_ids,
+        &excluded,
+        |p, _| Ok((p.name.to_string(), p.root.to_path_buf())),
+    )?;
+    let folder = root
+        .join(".review-workspace")
+        .join("exports")
+        .join(String::from(export_id.clone()));
+    let mut dialog = app
+        .dialog()
+        .file()
+        .add_filter("Review package", &["zip"])
+        .set_file_name(format!("{name}-{}.zip", String::from(export_id.clone())))
+        .set_directory(if folder.is_dir() { &folder } else { &root });
+    dialog = dialog.set_title("Save review package");
+    let Some(picked) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let mut dest = picked.into_path().map_err(to_error)?;
+    if dest
+        .extension()
+        .is_none_or(|e| !e.eq_ignore_ascii_case("zip"))
+    {
+        dest.as_mut_os_string().push(".zip");
+    }
+    with_export(
+        &state,
+        &projects,
+        scope,
+        &document_ids,
+        &excluded,
+        |p, r| {
+            let now = now_rfc3339();
+            let built = export::preview(p, &store, r, &now)?;
+            if built.preview.export_id != export_id {
+                return Err(CommandError::new(
+                ErrorKind::Conflict,
+                "the comments or versions changed since the preview. Preview again before saving.",
+            ));
+            }
+            let created_at =
+                export::recorded_at(p.root, &export_id)?.unwrap_or_else(|| now.clone());
+            package::write_package(&dest, p.root, p.id, &created_at, &built)?;
+            let output = std::fs::canonicalize(&dest).ok().and_then(|d| {
+                d.strip_prefix(p.root)
+                    .ok()
+                    .map(|r| r.to_string_lossy().into_owned())
+            });
+            export::record(
+                p,
+                &store,
+                r,
+                &export_id,
+                ExportFormat::Package,
+                output,
+                &now,
+            )
+            .map(Some)
+        },
     )
 }

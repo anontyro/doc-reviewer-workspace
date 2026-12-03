@@ -31,10 +31,16 @@ fn line_at(source: &str, offset: usize) -> usize {
         .count()
 }
 
-fn source_lines(source: &str, start: u64, end: u64) -> String {
+/// First and last 1-based line of the byte range `start..end` (`end` exclusive).
+pub fn line_range(source: &str, start: u64, end: u64) -> (usize, usize) {
     let first = line_at(source, start as usize);
     // `end` is exclusive, so the last byte of the range is `end - 1`.
     let last = line_at(source, (end as usize).saturating_sub(1).max(start as usize));
+    (first, last)
+}
+
+fn source_lines(source: &str, start: u64, end: u64) -> String {
+    let (first, last) = line_range(source, start, end);
     if first == last {
         first.to_string()
     } else {

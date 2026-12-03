@@ -15,11 +15,21 @@
     "export_id": {
       "$ref": "#/$defs/ExportId"
     },
+    "partial": {
+      "description": "True when documents of the project were left out.",
+      "type": "boolean",
+      "default": false
+    },
     "project_id": {
       "$ref": "#/$defs/ProjectId"
     },
     "schema_version": {
       "type": "string"
+    },
+    "scope": {
+      "description": "Absent in a manifest written before F4 added it, which meant the whole project.",
+      "$ref": "#/$defs/ManifestScope",
+      "default": "project"
     }
   },
   "required": [
@@ -129,6 +139,15 @@
         "relative_path",
         "sha256",
         "annotations"
+      ]
+    },
+    "ManifestScope": {
+      "description": "What the export covered (F4 spec D10, D15).",
+      "type": "string",
+      "enum": [
+        "document",
+        "selected",
+        "project"
       ]
     },
     "ManifestTarget": {

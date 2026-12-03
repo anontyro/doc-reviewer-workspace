@@ -1,6 +1,6 @@
 use super::{library, paths};
-use crate::document::{sha256_hex, CommandError, ErrorKind, MAX_BYTES};
-use crate::domain::entities::{DocumentFormat, ProjectId};
+use crate::document::{project_document_id, sha256_hex, CommandError, ErrorKind, MAX_BYTES};
+use crate::domain::entities::{DocumentFormat, DocumentId, ProjectId};
 use crate::domain::project::{LibraryRecord, ProjectDocument, ProjectFile};
 use crate::domain::schema_version::CURRENT_SCHEMA_VERSION;
 use crate::store::atomic::{read_versioned_json, write_atomic, write_new};
@@ -17,6 +17,8 @@ const FILE: &str = "project.json";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DocumentEntry {
+    /// The id its comments and versions are kept under, so the UI can name a document in an export.
+    pub document_id: DocumentId,
     pub relative_path: String,
     pub name: String,
 }
@@ -88,9 +90,13 @@ fn view(root: &Path, p: &ProjectFile) -> ProjectView {
         documents: p
             .documents
             .iter()
-            .map(|d| DocumentEntry {
-                relative_path: d.relative_path.clone(),
-                name: d.relative_path.clone(),
+            .filter_map(|d| {
+                Some(DocumentEntry {
+                    // Always valid: `doc_` and hex. A document without one could not be exported anyway.
+                    document_id: project_document_id(&p.id, &d.relative_path).ok()?,
+                    relative_path: d.relative_path.clone(),
+                    name: d.relative_path.clone(),
+                })
             })
             .collect(),
     }
