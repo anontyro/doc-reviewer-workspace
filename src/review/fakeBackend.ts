@@ -6,7 +6,21 @@ import type {
   OpenedDocument,
   ProjectView,
   ResolvedAnchor,
+  VersionRow,
 } from "../api";
+import type { DocumentVersion, ReviewRound } from "../domain/generated/domain.schema";
+
+/** One document's versions as the fake keeps them: what the Rust index holds, plus the snapshots and old comments. */
+interface FakeVersions {
+  versions: DocumentVersion[];
+  rounds: ReviewRound[];
+  active: string;
+  /** The comments of rounds that are no longer open, by round id. */
+  history: Record<string, AnnotationView[]>;
+  snapshots: Record<string, OpenedDocument>;
+}
+
+const T = "2026-12-03T10:00:00Z";
 
 /** What the fake Rust side answers, and every command it was asked. Test support only. */
 export function fakeBackend(doc: OpenedDocument) {
@@ -39,6 +53,92 @@ export function fakeBackend(doc: OpenedDocument) {
     /** The draft `read_draft` answers, and what `save_draft` last stored. */
     draft: null as DraftFile | null,
     saveFails: null as { kind: string; message: string } | null,
+    /** The versions of each project document, by document id. Made on first use, like Rust's `ensure`. */
+    versions: {} as Record<string, FakeVersions>,
+    /** The file on disk differs from the active version. Set by a test. */
+    workingDiffers: false,
+  };
+
+  const every = () => [doc, ...Object.values(state.docs)];
+  const docById = (id: string) => every().find((d) => d.document_id === id);
+  const activeDoc = () => state.docs[state.active] ?? doc;
+
+  /** Version 1 is made when a document is first added or opened (F4 spec D5). */
+  const fileOf = (d: OpenedDocument): FakeVersions => {
+    let f = state.versions[d.document_id];
+    if (!f) {
+      const v: DocumentVersion = {
+        schema_version: "1.0.0",
+        id: d.version_id,
+        document_id: d.document_id,
+        version_number: 1,
+        content_hash: d.source_hash,
+        snapshot_path: `v0001-${d.source_hash.slice(0, 8)}.md`,
+        created_at: T,
+        origin: "added",
+      };
+      const r: ReviewRound = {
+        schema_version: "1.0.0",
+        id: "rnd_0001",
+        document_version_id: d.version_id,
+        state: "open",
+        created_at: T,
+      };
+      f = state.versions[d.document_id] = {
+        versions: [v],
+        rounds: [r],
+        active: v.id,
+        history: {},
+        snapshots: { [v.id]: d },
+      };
+    }
+    return f;
+  };
+  const openRound = (f: FakeVersions) => f.rounds.filter((r) => r.state === "open").at(-1)!;
+  const start = (f: FakeVersions, id: string) =>
+    f.versions.find((v) => v.id === id)!.version_number;
+  const roundOf = (f: FakeVersions, v: DocumentVersion) =>
+    f.rounds
+      .filter((r) => start(f, r.document_version_id) <= v.version_number)
+      .sort((a, b) => start(f, a.document_version_id) - start(f, b.document_version_id))
+      .at(-1)!;
+  const countIn = (f: FakeVersions, round: string) =>
+    round === openRound(f).id ? state.views.length : (f.history[round]?.length ?? 0);
+
+  /**
+   * What an import does in Rust: a new version becomes active, the open round is completed with its comments kept,
+   * and a new empty round opens. The old comments stay readable through `read_version`.
+   */
+  const importVersion = (documentId: string, source: string) => {
+    const d = docById(documentId)!;
+    const f = fileOf(d);
+    const n = f.versions.length + 1;
+    const hash = String(n).repeat(64).slice(0, 64);
+    const id = `ver_${hash.slice(0, 16)}`;
+    const open = openRound(f);
+    f.history[open.id] = state.views;
+    state.views = [];
+    open.state = "completed";
+    open.completed_at = T;
+    f.versions.push({
+      schema_version: "1.0.0",
+      id,
+      document_id: documentId,
+      version_number: n,
+      content_hash: hash,
+      snapshot_path: `v${String(n).padStart(4, "0")}-${hash.slice(0, 8)}.md`,
+      created_at: T,
+      origin: "imported",
+    });
+    f.rounds.push({
+      schema_version: "1.0.0",
+      id: `rnd_${String(f.rounds.length + 1).padStart(4, "0")}`,
+      document_version_id: id,
+      state: "open",
+      created_at: T,
+    });
+    f.active = id;
+    f.snapshots[id] = { ...d, source, html: `<p>${source}</p>`, version_id: id, source_hash: hash };
   };
 
   state.feedback = () => `# Review Instructions\n\n${state.views.length} comment(s)\n`;
@@ -70,6 +170,7 @@ export function fakeBackend(doc: OpenedDocument) {
         state.parked[state.active] = state.views;
         state.active = a.relativePath;
         state.views = state.parked[a.relativePath] ?? [];
+        fileOf(state.docs[a.relativePath] ?? doc);
         return state.docs[a.relativePath] ?? doc;
       }
       case "check_document":
@@ -95,6 +196,35 @@ export function fakeBackend(doc: OpenedDocument) {
         const saved = state.docs[state.active] ?? doc;
         return { ...saved, source: a.text, source_hash: "5".repeat(64), html: `<p>${a.text}</p>` };
       }
+      case "list_versions": {
+        const d = docById(a.documentId);
+        if (!d || d.document_id !== activeDoc().document_id)
+          throw { kind: "invalid", message: "that document is no longer the active one" };
+        const f = fileOf(d);
+        return {
+          versions: f.versions.map((v): VersionRow => ({
+            ...v,
+            round_id: roundOf(f, v).id,
+            comments: countIn(f, roundOf(f, v).id),
+          })),
+          rounds: f.rounds,
+          active_version_id: f.active,
+          working_differs: state.workingDiffers,
+        };
+      }
+      case "read_version": {
+        const d = docById(a.documentId);
+        const f = d && fileOf(d);
+        const v = f?.versions.find((x) => x.id === a.versionId);
+        if (!f || !v) throw { kind: "invalid", message: `no version ${a.versionId}` };
+        const round = roundOf(f, v);
+        return {
+          version: v,
+          round,
+          doc: f.snapshots[v.id] ?? d,
+          annotations: round.id === openRound(f).id ? state.views : (f.history[round.id] ?? []),
+        };
+      }
       case "resolve_selection":
         return state.resolve;
       case "list_annotations":
@@ -105,7 +235,7 @@ export function fakeBackend(doc: OpenedDocument) {
         const annotation = {
           schema_version: "1.0.0",
           id: `rev_${String(state.next++).padStart(4, "0")}`,
-          round_id: "rnd_0001",
+          round_id: openRound(fileOf(activeDoc())).id,
           action_type: "comment" as const,
           text: a.text,
           anchor: {
@@ -136,5 +266,5 @@ export function fakeBackend(doc: OpenedDocument) {
         throw new Error(`unexpected command ${cmd}`);
     }
   };
-  return { state, handler };
+  return { state, handler, importVersion };
 }

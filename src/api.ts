@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Annotation, DraftFile } from "./domain/generated/domain.schema";
+import type {
+  Annotation,
+  DocumentVersion,
+  DraftFile,
+  ReviewRound,
+} from "./domain/generated/domain.schema";
 
 // shortcut: these shapes mirror the Rust structs by hand. Generate them from Rust if they drift.
 export interface OpenedDocument {
@@ -141,6 +146,32 @@ export const listAnnotations = () => call<AnnotationView[]>("list_annotations");
 export const updateAnnotation = (id: string, text: string) =>
   call<Annotation>("update_annotation", { id, text });
 export const deleteAnnotation = (id: string) => call<null>("delete_annotation", { id });
+
+/** One version in the history list: the stored version, the round it belongs to and that round's comment count. */
+export type VersionRow = DocumentVersion & { round_id: string; comments: number };
+
+/** The history of the active project document (F4 spec D7). */
+export interface VersionsView {
+  versions: VersionRow[];
+  rounds: ReviewRound[];
+  active_version_id: string;
+  /** The file on disk is not the active version's bytes. */
+  working_differs: boolean;
+}
+
+/** An older version for reading only: its text, and its round's comments resolved against that text. */
+export interface VersionView {
+  version: DocumentVersion;
+  round: ReviewRound;
+  doc: OpenedDocument;
+  annotations: AnnotationView[];
+}
+
+/** Project documents only. Fails `invalid` for a Quick Open file or a document that is not the active one. */
+export const listVersions = (documentId: string) =>
+  call<VersionsView>("list_versions", { documentId });
+export const readVersion = (documentId: string, versionId: string) =>
+  call<VersionView>("read_version", { documentId, versionId });
 
 /** The exact feedback prompt for the open document: what the export panel shows and copies (F2 spec D25). */
 export const generateFeedback = () => call<string>("generate_feedback");

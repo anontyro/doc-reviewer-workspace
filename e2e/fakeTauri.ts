@@ -57,22 +57,121 @@ export async function installFakeTauri(
       const gone = new Set<string>();
       let saves = 0;
       const hash = (name: string) => hashes[name] ?? "0".repeat(64);
+      const docId = (name: string) =>
+        `doc_${[...name]
+          .reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 0xffffffff, 7)
+          .toString(16)
+          .padStart(16, "0")}`;
       const opened = (name: string) => (
         (loaded[name] = hash(name)),
         {
           path: `/tmp/${name}`,
           name,
-          document_id: `doc_${[...name]
-            .reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 0xffffffff, 7)
-            .toString(16)
-            .padStart(16, "0")}`,
+          document_id: docId(name),
           version_id: "ver_0123456789abcdef",
           source_hash: hash(name),
           source: sources[name],
           html: pages[name],
         }
       );
+      // Versions, like Rust's index: version 1 is made when a project document is first added or opened.
+      type Ver = Record<string, unknown> & { id: string; version_number: number };
+      type Rnd = Record<string, unknown> & {
+        id: string;
+        document_version_id: string;
+        state: string;
+      };
+      const files: Record<
+        string,
+        {
+          versions: Ver[];
+          rounds: Rnd[];
+          active: string;
+          history: Record<string, View[]>;
+          snapshots: Record<string, { source: string; html: string }>;
+        }
+      > = {};
+      let quick = false;
+      const T = "2026-12-03T10:00:00Z";
+      const fileOf = (name: string) =>
+        (files[name] ??= {
+          versions: [
+            {
+              schema_version: "1.0.0",
+              id: "ver_0123456789abcdef",
+              document_id: docId(name),
+              version_number: 1,
+              content_hash: hash(name),
+              snapshot_path: `v0001-${hash(name).slice(0, 8)}.md`,
+              created_at: T,
+              origin: "added",
+            },
+          ],
+          rounds: [
+            {
+              schema_version: "1.0.0",
+              id: "rnd_0001",
+              document_version_id: "ver_0123456789abcdef",
+              state: "open",
+              created_at: T,
+            },
+          ],
+          active: "ver_0123456789abcdef",
+          history: {},
+          snapshots: { ver_0123456789abcdef: { source: sources[name], html: pages[name] } },
+        });
+      const openRound = (name: string) =>
+        fileOf(name)
+          .rounds.filter((r) => r.state === "open")
+          .at(-1)!;
+      const numberOf = (name: string, id: string) =>
+        fileOf(name).versions.find((v) => v.id === id)!.version_number;
+      const roundOf = (name: string, v: Ver) =>
+        fileOf(name)
+          .rounds.filter((r) => numberOf(name, r.document_version_id) <= v.version_number)
+          .sort(
+            (a, b) => numberOf(name, a.document_version_id) - numberOf(name, b.document_version_id),
+          )
+          .at(-1)!;
+      const countIn = (name: string, round: string) =>
+        round === openRound(name).id
+          ? (comments[name] ?? []).length
+          : (fileOf(name).history[round]?.length ?? 0);
       const w = window as unknown as Record<string, unknown>;
+      // Does what an import does in Rust, for tests: a new version, a completed round and a new empty one.
+      w.__importVersion = (name: string, text: string) => {
+        const f = fileOf(name);
+        const n = f.versions.length + 1;
+        const h = String(n).repeat(64).slice(0, 64);
+        const id = `ver_${h.slice(0, 16)}`;
+        const open = openRound(name);
+        f.history[open.id] = comments[name] ?? [];
+        comments[name] = [];
+        open.state = "completed";
+        open.completed_at = T;
+        f.versions.push({
+          schema_version: "1.0.0",
+          id,
+          document_id: docId(name),
+          version_number: n,
+          content_hash: h,
+          snapshot_path: `v${String(n).padStart(4, "0")}-${h.slice(0, 8)}.md`,
+          created_at: T,
+          origin: "imported",
+        });
+        f.rounds.push({
+          schema_version: "1.0.0",
+          id: `rnd_${String(f.rounds.length + 1).padStart(4, "0")}`,
+          document_version_id: id,
+          state: "open",
+          created_at: T,
+        });
+        f.active = id;
+        f.snapshots[id] = { source: text, html: `<p>${text}</p>` };
+        sources[name] = text;
+        pages[name] = `<p>${text}</p>`;
+        hashes[name] = h;
+      };
       // Every command the app sends, so a test can check what was and was not called.
       const calls: { cmd: string; args: unknown }[] = [];
       w.__calls = calls;
@@ -111,11 +210,14 @@ export async function installFakeTauri(
           if (cmd === "open_markdown") {
             if (failOpen) throw { kind: "not_utf8", message: "not valid UTF-8" };
             active = "plan.md";
+            quick = true;
             return opened("plan.md");
           }
           if (cmd === "open_project_document") {
             if (!(args.relativePath in pages)) throw { kind: "invalid", message: "not a document" };
             active = args.relativePath;
+            quick = false;
+            fileOf(active);
             return opened(active);
           }
           if (cmd === "check_document") {
@@ -150,6 +252,44 @@ export async function installFakeTauri(
             pages[active] = `<p>${args.text.replace(/</g, "&lt;")}</p>`;
             return opened(active);
           }
+          if (cmd === "list_versions" || cmd === "read_version") {
+            if (quick || args.documentId !== docId(active))
+              throw { kind: "invalid", message: "only the active project document has versions" };
+            const f = fileOf(active);
+            if (cmd === "list_versions")
+              return {
+                versions: f.versions.map((v) => ({
+                  ...v,
+                  round_id: roundOf(active, v).id,
+                  comments: countIn(active, roundOf(active, v).id),
+                })),
+                rounds: f.rounds,
+                active_version_id: f.active,
+                working_differs:
+                  hash(active) !== f.versions.find((v) => v.id === f.active)!.content_hash,
+              };
+            const v = f.versions.find((x) => x.id === args.versionId);
+            if (!v) throw { kind: "invalid", message: `no version ${args.versionId}` };
+            const round = roundOf(active, v);
+            const snap = f.snapshots[v.id];
+            const keep = loaded[active]; // reading a version must not count as reading the file
+            const base = opened(active);
+            loaded[active] = keep;
+            return {
+              version: v,
+              round,
+              doc: {
+                ...base,
+                ...snap,
+                version_id: v.id,
+                source_hash: v.content_hash as string,
+              },
+              annotations:
+                round.id === openRound(active).id
+                  ? (comments[active] ?? [])
+                  : (f.history[round.id] ?? []),
+            };
+          }
           if (cmd === "resolve_selection") return resolve(args as never);
           if (cmd === "list_annotations") return comments[active] ?? [];
           if (cmd === "generate_feedback")
@@ -159,7 +299,7 @@ export async function installFakeTauri(
             const annotation = {
               schema_version: "1.0.0",
               id,
-              round_id: "rnd_0001",
+              round_id: quick ? "rnd_0001" : openRound(active).id,
               action_type: "comment",
               text: args.text,
               anchor: {
