@@ -5,7 +5,8 @@ export const HTML = `<h1>Plan</h1>
 <p>The system must be local-first.</p>
 <h2>Details</h2>
 <p>Use the cache when offline. The cache is local.</p>
-<p>See <a href="https://example.com/out" id="ext">the docs</a> for more.</p>`;
+<p>See <a href="https://example.com/out" id="ext">the docs</a> for more.</p>
+<ul><li>First bullet</li><li>Second bullet</li><li>Third bullet</li></ul>`;
 
 /** Replaces the Tauri bridge with a small in-page Rust stand-in. Resolves by counting the quote with its context. */
 export interface FakeProject {
@@ -31,8 +32,15 @@ export async function installFakeTauri(
   await page.addInitScript(
     ({ html, notes, failOpen, library, pick }) => {
       const pages: Record<string, string> = { "plan.md": html, "notes.md": notes };
+      // The text of the blocks, one per line, so a quote that crosses blocks is a quote with newlines in it.
       const textOf = (h: string) =>
-        new DOMParser().parseFromString(h, "text/html").body.textContent ?? "";
+        [
+          ...new DOMParser()
+            .parseFromString(h, "text/html")
+            .body.querySelectorAll("li,p,h1,h2,h3,h4,h5,h6"),
+        ]
+          .map((b) => b.textContent)
+          .join("\n");
       type View = { annotation: Record<string, unknown>; current: unknown; stale: boolean };
       const comments: Record<string, View[]> = {};
       let active = "plan.md";

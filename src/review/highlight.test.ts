@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { findRange } from "./highlight";
+import { findRange, findRanges } from "./highlight";
 
 function dom(html: string): HTMLElement {
   document.body.innerHTML = `<article>${html}</article>`;
@@ -63,5 +63,56 @@ describe("findRange", () => {
     const root = dom("<ul><li>Outer\n<ul><li>Inner</li></ul></li></ul>");
     expect(findRange(root, { exact: "Inner", prefix: "", suffix: "" })!.toString()).toBe("Inner");
     expect(findRange(root, { exact: "Outer", prefix: "", suffix: "" })!.toString()).toBe("Outer");
+  });
+});
+
+describe("findRanges", () => {
+  it("gives one range for a quote inside one block, as findRange does", () => {
+    const root = dom("<p>Alpha beta gamma.</p>");
+    const q = { exact: "beta", prefix: "Alpha ", suffix: " gamma." };
+    expect(findRanges(root, q).map((r) => r.toString())).toEqual(["beta"]);
+  });
+
+  it("gives one range per block for a quote across three list items", () => {
+    const root = dom("<ul><li>Alpha one</li><li>Bravo two</li><li>Charlie three</li></ul>");
+    const q = { exact: "one\nBravo two\nCharlie", prefix: "Alpha ", suffix: " three" };
+    expect(findRanges(root, q).map((r) => r.toString())).toEqual(["one", "Bravo two", "Charlie"]);
+    // findRange covers them as one, for jumping and selecting.
+    expect(findRange(root, q)!.toString()).toBe("oneBravo twoCharlie");
+  });
+
+  it("reaches a heading and a paragraph, but never a table cell or code block between", () => {
+    const root = dom("<h2>Steps</h2><p>First do this.</p>");
+    expect(
+      findRanges(root, { exact: "Steps\nFirst", prefix: "", suffix: " do this." }).map((r) =>
+        r.toString(),
+      ),
+    ).toEqual(["Steps", "First"]);
+    const table = dom("<p>end</p><table><tbody><tr><td>cell</td></tr></tbody></table><p>start</p>");
+    expect(findRanges(table, { exact: "end\ncell", prefix: "", suffix: "" })).toEqual([]);
+    expect(findRanges(table, { exact: "cell\nstart", prefix: "", suffix: "" })).toEqual([]);
+  });
+
+  it("finds nothing when the quote is there twice, or its middle block is different", () => {
+    const twice = dom("<p>a one</p><p>two b</p><p>a one</p><p>two b</p>");
+    expect(findRanges(twice, { exact: "one\ntwo", prefix: "a ", suffix: " b" })).toEqual([]);
+    const other = dom("<p>a one</p><p>MIDDLE</p><p>two b</p>");
+    expect(findRanges(other, { exact: "one\ntwo", prefix: "a ", suffix: " b" })).toEqual([]);
+    expect(
+      findRanges(other, { exact: "one\nMIDDLE\ntwo", prefix: "a ", suffix: " b" }),
+    ).toHaveLength(3);
+  });
+
+  it("holds the first block's context to its end and the last block's to its start", () => {
+    const root = dom("<p>x one</p><p>two y</p>");
+    const q = (prefix: string, suffix: string) => ({ exact: "one\ntwo", prefix, suffix });
+    expect(findRanges(root, q("x ", " y"))).toHaveLength(2);
+    expect(findRanges(root, q("z ", " y"))).toEqual([]);
+    expect(findRanges(root, q("x ", " z"))).toEqual([]);
+    // A last line that is not the start of the last block is no match, however short the context.
+    const other = dom("<p>x one</p><p>aaaaa</p>");
+    expect(findRanges(other, { exact: "one\nbbbbb", prefix: "x ", suffix: "" })).toEqual([]);
+    // A quote that stops short of the end of its last block, with no context, is not a match.
+    expect(findRanges(root, q("x ", ""))).toEqual([]);
   });
 });

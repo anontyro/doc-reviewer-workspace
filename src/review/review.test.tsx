@@ -16,7 +16,7 @@ const doc: OpenedDocument = {
   version_id: "ver_0123456789abcdef",
   source_hash: "0".repeat(64),
   source: "",
-  html: "<h1>Title</h1><p>Alpha beta gamma.</p><p>Second paragraph.</p>",
+  html: "<h1>Title</h1><p>Alpha beta gamma.</p><p>Second paragraph.</p><table><tbody><tr><td>Cell text</td></tr></tbody></table>",
 };
 const resolved: ResolvedAnchor = {
   confidence: "resolved",
@@ -63,6 +63,7 @@ async function select(startNode: Node, start: number, endNode: Node, end: number
     article().dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
   });
 }
+const cell = () => article().querySelector("td")!.firstChild!;
 const selectBeta = () => select(paragraph(0), 6, paragraph(0), 10);
 
 const press = (key: string, opts: KeyboardEventInit = {}) =>
@@ -93,12 +94,18 @@ describe("floating menu", () => {
     expect(menuButton()?.textContent).toBe("Comment");
   });
 
-  it("does not appear for a collapsed selection or one across blocks", async () => {
+  it("does not appear for a collapsed selection or one that reaches into a table cell", async () => {
     await mount();
     await select(paragraph(0), 3, paragraph(0), 3);
     expect(menuButton()).toBeNull();
-    await select(paragraph(0), 3, paragraph(1), 4);
+    await select(paragraph(1), 3, cell(), 4);
     expect(menuButton()).toBeNull();
+  });
+
+  it("appears for a selection across two paragraphs", async () => {
+    await mount();
+    await select(paragraph(0), 6, paragraph(1), 6);
+    expect(menuButton()?.textContent).toBe("Comment");
   });
 
   it("opens the composer from the menu button and from Cmd+Shift+M", async () => {
@@ -180,12 +187,42 @@ describe("composer", () => {
     expect(host.querySelector("[role=alert]")?.textContent).toContain("not found");
   });
 
-  it("says a selection across blocks is not supported, and creates nothing", async () => {
+  it("says a selection into a table cell is not supported, and creates nothing", async () => {
     await mount();
-    await select(paragraph(0), 3, paragraph(1), 4);
+    await select(paragraph(1), 3, cell(), 4);
     await shortcut();
     expect(textarea()).toBeNull();
     expect(host.querySelector("[role=alert]")?.textContent).toContain("Not supported");
+    expect(commentTexts()).toEqual([]);
+  });
+
+  it("saves a comment on two paragraphs through the same resolve step, as one comment", async () => {
+    await mount();
+    await select(paragraph(0), 6, paragraph(1), 6);
+    await shortcut();
+    await type(textarea()!, "merge these");
+    await press("Enter", { metaKey: true });
+    const sent = backend.state.calls.find((c) => c.cmd === "create_annotation")!.args;
+    expect(sent).toMatchObject({
+      selected: "beta gamma.\nSecond",
+      prefix: "Alpha ",
+      suffix: " paragraph.",
+    });
+    expect(backend.state.calls.some((c) => c.cmd === "resolve_selection")).toBe(true);
+    expect(commentTexts()).toEqual(["merge these"]);
+    // One entry in the panel, with its first line and how many blocks more it covers.
+    expect(host.querySelectorAll(".comment-panel li")).toHaveLength(1);
+    expect(host.querySelector(".comment-quote")?.textContent).toBe("beta gamma.");
+    expect(host.querySelector(".comment-more")?.textContent).toContain("1 more block");
+  });
+
+  it("shows an ambiguous or orphaned multi-block quote as it does a single one", async () => {
+    await mount();
+    answerWith({ confidence: "ambiguous", heading_path: null, source_range: null, candidates: 2 });
+    await select(paragraph(0), 6, paragraph(1), 6);
+    await shortcut();
+    expect(textarea()).toBeNull();
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("2 places");
     expect(commentTexts()).toEqual([]);
   });
 });

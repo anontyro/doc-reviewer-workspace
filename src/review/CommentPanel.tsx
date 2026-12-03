@@ -26,10 +26,18 @@ function Item({
 }: Omit<Props, "views" | "error"> & { v: AnnotationView }) {
   const [draft, setDraft] = useState<string | null>(null); // null: not editing
   const { id, text, anchor } = v.annotation;
+  // A comment on several blocks is one comment: its first line, and how many more it covers (F4 spec D27).
+  const [firstLine, ...more] = anchor.exact.split("\n");
   return (
     <li>
       <button type="button" className="comment-jump" onClick={() => onSelect(v)}>
-        <q className="comment-quote">{anchor.exact}</q>
+        <q className="comment-quote">{firstLine}</q>
+        {more.length > 0 && (
+          <span className="comment-more">
+            {" "}
+            and {more.length} more {more.length === 1 ? "block" : "blocks"}
+          </span>
+        )}
       </button>
       {badges(v).map((b) => (
         <span key={b} className="comment-badge">

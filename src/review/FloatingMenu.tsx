@@ -33,7 +33,7 @@ export default function FloatingMenu({ selected, onLock, onClose, onSave }: Prop
       return setState({
         mode: "message",
         rect,
-        text: "Not supported: select text inside one paragraph, heading or table cell.",
+        text: "Not supported: select text inside one table cell or code block, or across up to 20 paragraphs, headings and list items.",
       });
     }
     try {

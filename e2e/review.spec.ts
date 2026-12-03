@@ -65,7 +65,7 @@ test("a phrase that appears twice is refused, and enough context makes it saveab
   await expect(page.getByLabel("Comment", { exact: true })).toBeVisible();
 });
 
-test("a selection across two blocks says it is not supported and saves nothing", async ({
+test("a selection across two paragraphs is one comment, shown once with its first line", async ({
   page,
 }) => {
   const box = await page.locator("article").boundingBox();
@@ -81,8 +81,13 @@ test("a selection across two blocks says it is not supported and saves nothing",
   });
   await page.mouse.up();
   await page.keyboard.press("Meta+Shift+M");
-  await expect(page.getByRole("alert")).toContainText("Not supported");
-  await expect(page.locator(".comment-text")).toHaveCount(0);
+  await page.getByLabel("Comment", { exact: true }).fill("across");
+  await page.keyboard.press("Meta+Enter");
+  await expect(page.locator(".comment-text")).toHaveText(["across"]);
+  await expect(page.locator(".comment-quote")).toHaveText(
+    "the cache when offline. The cache is local.",
+  );
+  await expect(page.locator(".comment-more")).toContainText("1 more block");
 });
 
 test("a saved comment is highlighted, and clicking it in the panel selects its passage", async ({

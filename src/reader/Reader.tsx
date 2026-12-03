@@ -5,7 +5,7 @@ import ExportPanel from "../review/ExportPanel";
 import type { ProjectExport } from "../review/ExportScope";
 import FloatingMenu from "../review/FloatingMenu";
 import CommentPanel from "../review/CommentPanel";
-import { findRange, paintHighlights } from "../review/highlight";
+import { findRange, findRanges, paintHighlights } from "../review/highlight";
 import { useAnnotations } from "../review/useAnnotations";
 import { useSelection } from "../review/useSelection";
 import "../review/review.css";
@@ -20,7 +20,7 @@ function useHighlights(
     const root = article.current;
     const ranges = root
       ? views.flatMap((v) =>
-          v.current.confidence === "resolved" ? (findRange(root, v.annotation.anchor) ?? []) : [],
+          v.current.confidence === "resolved" ? findRanges(root, v.annotation.anchor) : [],
         )
       : [];
     paintHighlights(ranges);
