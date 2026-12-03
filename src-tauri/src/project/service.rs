@@ -350,6 +350,14 @@ impl Projects {
             }
             return Err(e);
         }
+        // The first version is made now (F4 spec D4). If it cannot be, the document is still added and the first
+        // time it is opened makes version 1 (D5), so this is not an error here.
+        let _ = super::versions::ensure(
+            &root,
+            &project.id,
+            &project.documents[project.documents.len() - 1].relative_path,
+            now,
+        );
         Ok(view(&root, &project))
     }
 }

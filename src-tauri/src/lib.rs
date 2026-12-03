@@ -36,6 +36,8 @@ pub fn run() {
             commands::remove_from_library,
             commands::add_document,
             commands::open_project_document,
+            commands::list_versions,
+            commands::read_version,
             commands::save_document,
             commands::check_document,
             commands::backup_text,

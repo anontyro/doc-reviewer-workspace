@@ -260,3 +260,20 @@ fn timestamps_are_rfc3339_utc() {
     assert!(parsed.offset().is_utc());
     assert!(now.ends_with('Z'), "{now}");
 }
+
+#[test]
+fn quick_open_comments_use_the_one_round_and_never_show_another_rounds_comments() {
+    use llm_review_workspace_lib::domain::entities::RoundId;
+    use llm_review_workspace_lib::store::annotations::quick_round;
+    let f = fixture("round-quick");
+    let s = store(&f);
+    let made = s.create(&f.doc, "Alpha", "", "", "quick", NOW).unwrap();
+    assert_eq!(made.round_id, quick_round());
+    assert_eq!(String::from(made.round_id.clone()), "rnd_0001");
+    let other = RoundId::try_from("rnd_0002".to_string()).unwrap();
+    s.create_in(&f.doc, &other, "beta", "", "", "later round", NOW)
+        .unwrap();
+    assert_eq!(s.list(&f.doc).unwrap().len(), 1);
+    assert_eq!(s.list_in(&f.doc, &other).unwrap().len(), 1);
+    assert_eq!(s.count_in(&f.doc, &other).unwrap(), 1);
+}

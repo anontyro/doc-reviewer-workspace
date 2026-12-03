@@ -5,6 +5,7 @@ pub mod drafts;
 pub mod library;
 pub mod paths;
 pub mod service;
+pub mod versions;
 
 pub use service::{DocumentEntry, LibraryItem, ProjectView, Projects};
 

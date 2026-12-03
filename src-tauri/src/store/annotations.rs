@@ -52,6 +52,11 @@ pub struct Store {
     lock: Arc<Mutex<()>>,
 }
 
+/// The only round a Quick Open document has. Project documents take theirs from the version index (F4 spec D8).
+pub fn quick_round() -> RoundId {
+    RoundId::try_from("rnd_0001".to_string()).expect("a valid round id")
+}
+
 fn invalid(msg: impl Into<String>) -> CommandError {
     CommandError::new(ErrorKind::Invalid, msg)
 }
@@ -122,10 +127,25 @@ impl Store {
             .map_err(|_| CommandError::io("comment store is unavailable"))
     }
 
-    /// Resolves the selection against the open text itself and saves a comment only if it is `resolved`.
+    /// `create_in` for the one round Quick Open documents have.
     pub fn create(
         &self,
         doc: &OpenedDocument,
+        selected: &str,
+        prefix: &str,
+        suffix: &str,
+        text: &str,
+        now: &str,
+    ) -> Result<Annotation, CommandError> {
+        self.create_in(doc, &quick_round(), selected, prefix, suffix, text, now)
+    }
+
+    /// Resolves the selection against the open text itself and saves a comment on `round` only if it is `resolved`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_in(
+        &self,
+        doc: &OpenedDocument,
+        round: &RoundId,
         selected: &str,
         prefix: &str,
         suffix: &str,
@@ -154,7 +174,7 @@ impl Store {
         let annotation = Annotation {
             schema_version: CURRENT_SCHEMA_VERSION.to_string(),
             id: AnnotationId::try_from(format!("rev_{seq:04}")).map_err(invalid)?,
-            round_id: RoundId::try_from("rnd_0001".to_string()).map_err(invalid)?,
+            round_id: round.clone(),
             action_type: AnnotationAction::Comment,
             text: text.to_string(),
             replacement_text: None,
@@ -177,14 +197,36 @@ impl Store {
         Ok(annotation)
     }
 
+    /// `list_in` for the one round Quick Open documents have.
     pub fn list(&self, doc: &OpenedDocument) -> Result<Vec<AnnotationView>, CommandError> {
+        self.list_in(doc, &quick_round())
+    }
+
+    /// The comments of `round`, each resolved against `doc`'s text (F4 spec D8). Other rounds are left alone.
+    pub fn list_in(
+        &self,
+        doc: &OpenedDocument,
+        round: &RoundId,
+    ) -> Result<Vec<AnnotationView>, CommandError> {
         let _guard = self.locked()?;
         Ok(self
             .load(doc)?
             .annotations
             .into_iter()
+            .filter(|a| &a.round_id == round)
             .map(|annotation| view(&doc.source, &doc.source_hash, annotation))
             .collect())
+    }
+
+    /// How many comments `round` holds. Resolves nothing.
+    pub fn count_in(&self, doc: &OpenedDocument, round: &RoundId) -> Result<usize, CommandError> {
+        let _guard = self.locked()?;
+        Ok(self
+            .load(doc)?
+            .annotations
+            .iter()
+            .filter(|a| &a.round_id == round)
+            .count())
     }
 
     pub fn update(

@@ -1,17 +1,19 @@
 use crate::document::{
-    open_in_project, open_path, AppState, CommandError, DocStatus, ErrorKind, OpenedDocument,
-    ProjectContext, Scope,
+    document_from_bytes, open_in_project, open_path, AppState, CommandError, DocStatus, ErrorKind,
+    OpenedDocument, ProjectContext, Scope,
 };
 use crate::domain::entities::Annotation;
-use crate::domain::entities::{DocumentId, ProjectId};
+use crate::domain::entities::DocumentVersion;
+use crate::domain::entities::{DocumentId, ProjectId, ReviewRound, RoundId, VersionId};
 use crate::domain::project::DraftFile;
 use crate::feedback::{build_feedback, FeedbackInput};
 use crate::markdown::{resolve_anchor, ResolvedAnchor};
 use crate::project::backup::Backups;
 use crate::project::drafts::Drafts;
 use crate::project::service::clean_name;
+use crate::project::versions::{self, VersionsView};
 use crate::project::{LibraryItem, ProjectView, Projects};
-use crate::store::annotations::now_rfc3339;
+use crate::store::annotations::{now_rfc3339, quick_round};
 use crate::store::{AnnotationView, Store};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -124,9 +126,16 @@ pub fn create_annotation(
     text: String,
 ) -> Result<Annotation, CommandError> {
     state.with_active(|doc, scope| {
-        store
-            .for_scope(scope)
-            .create(doc, &selected, &prefix, &suffix, &text, &now_rfc3339())
+        let round = open_round_id(scope)?;
+        store.for_scope(scope).create_in(
+            doc,
+            &round,
+            &selected,
+            &prefix,
+            &suffix,
+            &text,
+            &now_rfc3339(),
+        )
     })?
 }
 
@@ -135,7 +144,10 @@ pub fn list_annotations(
     state: State<'_, AppState>,
     store: State<'_, Store>,
 ) -> Result<Vec<AnnotationView>, CommandError> {
-    state.with_active(|doc, scope| store.for_scope(scope).list(doc))?
+    state.with_active(|doc, scope| {
+        let round = open_round_id(scope)?;
+        store.for_scope(scope).list_in(doc, &round)
+    })?
 }
 
 #[tauri::command]
@@ -168,7 +180,8 @@ pub fn generate_feedback(
     store: State<'_, Store>,
 ) -> Result<String, CommandError> {
     state.with_active(|doc, scope| {
-        let annotations = store.for_scope(scope).list(doc)?;
+        let round = open_round_id(scope)?;
+        let annotations = store.for_scope(scope).list_in(doc, &round)?;
         Ok(build_feedback(&FeedbackInput {
             name: &doc.name,
             version_id: &String::from(doc.version_id.clone()),
@@ -177,6 +190,22 @@ pub fn generate_feedback(
             annotations: &annotations,
         }))
     })?
+}
+
+/// The round new comments go to and lists show: the open round of a project document, or the one round of a Quick
+/// Open file (F4 spec D8).
+fn open_round_id(scope: &Scope) -> Result<RoundId, CommandError> {
+    match scope {
+        Scope::QuickOpen => Ok(quick_round()),
+        Scope::Project {
+            id,
+            root,
+            relative_path,
+        } => {
+            let file = versions::ensure(root, id, relative_path, &now_rfc3339())?;
+            Ok(versions::open_round(&file)?.id.clone())
+        }
+    }
 }
 
 fn to_error(e: impl std::fmt::Display) -> CommandError {
@@ -300,6 +329,7 @@ pub fn open_project_document(
         ));
     }
     let doc = open_in_project(&project.root, &project.id, &relative_path)?;
+    versions::ensure(&project.root, &project.id, &relative_path, &now_rfc3339())?;
     state.set_in(
         doc.clone(),
         Scope::Project {
@@ -309,4 +339,63 @@ pub fn open_project_document(
         },
     )?;
     Ok(doc)
+}
+
+/// An older version of the active project document, shown read-only (F4 spec D7).
+#[derive(serde::Serialize)]
+pub struct VersionView {
+    pub version: DocumentVersion,
+    pub round: ReviewRound,
+    pub doc: OpenedDocument,
+    /// The comments of the version's round, resolved against this snapshot's text.
+    pub annotations: Vec<AnnotationView>,
+}
+
+/// The versions of the active project document and where its working text stands.
+#[tauri::command]
+pub fn list_versions(
+    state: State<'_, AppState>,
+    store: State<'_, Store>,
+    document_id: DocumentId,
+) -> Result<VersionsView, CommandError> {
+    state.with_document(&document_id, |doc, scope| {
+        let (id, root, relative_path) = versions::project_scope(scope)?;
+        let comments = store.for_scope(scope);
+        versions::view(root, id, relative_path, &now_rfc3339(), |round| {
+            comments.count_in(doc, round)
+        })
+    })?
+}
+
+/// Reads one stored version with its round's comments. Never changes the active document and never writes a file
+/// except an index that did not exist yet.
+#[tauri::command]
+pub fn read_version(
+    state: State<'_, AppState>,
+    store: State<'_, Store>,
+    document_id: DocumentId,
+    version_id: VersionId,
+) -> Result<VersionView, CommandError> {
+    state.with_document(&document_id, |doc, scope| {
+        let (id, root, relative_path) = versions::project_scope(scope)?;
+        let (version, round, bytes) =
+            versions::version_bytes(root, id, relative_path, &version_id, &now_rfc3339())?;
+        let snapshot = document_from_bytes(
+            doc.name.clone(),
+            root.join(".review-workspace")
+                .join("versions")
+                .join(&version.snapshot_path)
+                .to_string_lossy()
+                .into_owned(),
+            doc.document_id.clone(),
+            bytes,
+        )?;
+        let annotations = store.for_scope(scope).list_in(&snapshot, &round.id)?;
+        Ok(VersionView {
+            version,
+            round,
+            doc: snapshot,
+            annotations,
+        })
+    })?
 }

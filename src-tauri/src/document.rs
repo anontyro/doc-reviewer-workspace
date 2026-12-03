@@ -254,7 +254,10 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 /// Reads and renders a file. Never writes to it (AT-02).
 pub fn open_path(path: &Path) -> Result<OpenedDocument, CommandError> {
-    open_with(path, |canonical| sha256_hex(canonical.as_bytes()))
+    open_with(path, |canonical| {
+        DocumentId::try_from(format!("doc_{}", &sha256_hex(canonical.as_bytes())[..16]))
+            .map_err(|e| CommandError::new(ErrorKind::Invalid, e))
+    })
 }
 
 /// Opens a document of a project. Its id comes from the project id and file name, so it survives moving the
@@ -265,20 +268,28 @@ pub fn open_in_project(
     relative_path: &str,
 ) -> Result<OpenedDocument, CommandError> {
     let path = crate::project::paths::resolve_in_root(root, relative_path)?;
+    let id = project_document_id(project, relative_path)?;
+    open_with(&path, |_| Ok(id))
+}
+
+/// The id of a project document. It comes from the project id and file name, so it survives moving the folder.
+pub fn project_document_id(
+    project: &ProjectId,
+    relative_path: &str,
+) -> Result<DocumentId, CommandError> {
     let project = String::from(project.clone());
-    open_with(&path, |_| {
-        sha256_hex(format!("{project}/{relative_path}").as_bytes())
-    })
+    let hash = sha256_hex(format!("{project}/{relative_path}").as_bytes());
+    DocumentId::try_from(format!("doc_{}", &hash[..16]))
+        .map_err(|e| CommandError::new(ErrorKind::Invalid, e))
 }
 
 fn open_with(
     path: &Path,
-    id_source_hash: impl FnOnce(&str) -> String,
+    id_for: impl FnOnce(&str) -> Result<DocumentId, CommandError>,
 ) -> Result<OpenedDocument, CommandError> {
     let path = fs::canonicalize(path).map_err(CommandError::io)?;
     let path_str = path.to_string_lossy().into_owned();
-    let document_id = DocumentId::try_from(format!("doc_{}", &id_source_hash(&path_str)[..16]))
-        .map_err(|e| CommandError::new(ErrorKind::Invalid, e))?;
+    let document_id = id_for(&path_str)?;
     read_document(path, document_id)
 }
 
@@ -291,19 +302,36 @@ fn read_document(path: PathBuf, document_id: DocumentId) -> Result<OpenedDocumen
         ));
     }
     let bytes = fs::read(&path).map_err(CommandError::io)?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    document_from_bytes(
+        name,
+        path.to_string_lossy().into_owned(),
+        document_id,
+        bytes,
+    )
+}
+
+/// Renders `bytes` as a document. `path` is only shown to the user, nothing is read from it. Used for the file on
+/// disk and for a stored snapshot of an older version (F4 spec D7).
+pub fn document_from_bytes(
+    name: String,
+    path: String,
+    document_id: DocumentId,
+    bytes: Vec<u8>,
+) -> Result<OpenedDocument, CommandError> {
     let source_hash = sha256_hex(&bytes);
     let source = String::from_utf8(bytes)
         .map_err(|_| CommandError::new(ErrorKind::NotUtf8, "file is not UTF-8 text"))?;
     Ok(OpenedDocument {
-        name: path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        name,
         document_id,
         version_id: VersionId::try_from(format!("ver_{}", &source_hash[..16]))
             .map_err(|e| CommandError::new(ErrorKind::Invalid, e))?,
         html: crate::markdown::render_markdown(&source),
-        path: path.to_string_lossy().into_owned(),
+        path,
         source_hash,
         source,
     })
